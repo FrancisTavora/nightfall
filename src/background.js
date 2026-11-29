@@ -1,15 +1,40 @@
 'use strict';
 
+// Firefox (event page with a DOM) and Chrome (service worker, no DOM) share this file.
+const api = globalThis.browser ?? globalThis.chrome;
+
 function hostOf(url) {
   try { return new URL(url).hostname; } catch { return ''; }
 }
 
 // Iframes ask which site they belong to, so per-site settings follow the tab, not the frame.
-browser.runtime.onMessage.addListener((msg, sender) => {
-  if (msg?.type === 'whoami') return Promise.resolve({ host: hostOf(sender.tab?.url) });
-  if (msg?.type === 'svg-verdict') return svgVerdict(msg.svg);
-  if (msg?.type === 'img-info') return imgInfo(msg.url, msg.crop);
+// Answers go through sendResponse (Chrome ignores returned promises).
+api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  let p;
+  if (msg?.type === 'whoami') p = Promise.resolve({ host: hostOf(sender.tab?.url) });
+  else if (msg?.type === 'svg-verdict') p = svgVerdict(msg.svg);
+  else if (msg?.type === 'img-info') p = imgInfo(msg.url, msg.crop);
+  else if (msg?.type === 'css-text') p = cssText(msg.url);
+  else return false;
+  p.then((v) => sendResponse(v ?? null), () => sendResponse(null));
+  return true;
 });
+
+function canvas(n) {
+  if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(n, n);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  return cv;
+}
+
+// Style sheets from another site that the page's rules keep content scripts from reading.
+async function cssText(url) {
+  try {
+    if (!/^https?:/.test(url)) return null;
+    const res = await fetch(url, { credentials: 'include', cache: 'force-cache' });
+    return res.ok ? await res.text() : null;
+  } catch { return null; }
+}
 
 // Pictures the page itself shows but that sit on another site which doesn't let pages
 // read them (Gmail's theme pictures): the add-on may fetch them from here.
@@ -18,11 +43,12 @@ async function imgInfo(url, crop) {
     if (!/^https?:/.test(url)) return null;
     const res = await fetch(url, { credentials: 'include', cache: 'force-cache' });
     if (!res.ok) return null;
-    const full = await createImageBitmap(await res.blob());
+    const blob = await res.blob();
+    // Chrome's worker can't draw SVG: hand the file back for the content script to read.
+    if (/svg/.test(blob.type) && typeof Image !== 'function') return { svg: (await blob.text()).slice(0, 3e6) };
+    const full = await createImageBitmap(blob);
     const N = 48;
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = N;
-    const ctx = cv.getContext('2d');
+    const ctx = canvas(N).getContext('2d');
     if (crop) {
       const [x, y, w, h, bw, bh] = crop;
       const sx = bw ? full.width / bw : 1;
@@ -44,6 +70,8 @@ async function imgInfo(url, crop) {
 // Draw an SVG file small and classify its pixels (content scripts can't decode SVG files,
 // and the page's own security policy may block them from trying via an <img>).
 function svgVerdict(svg) {
+  // A service worker can't decode SVG; the content script then uses its own guess.
+  if (typeof Image !== 'function') return Promise.resolve(null);
   return new Promise((resolve) => {
     const N = 48;
     const img = new Image();
@@ -61,12 +89,12 @@ function svgVerdict(svg) {
   });
 }
 
-browser.commands.onCommand.addListener(async (cmd) => {
+api.commands.onCommand.addListener(async (cmd) => {
   if (cmd !== 'toggle-site') return;
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
   const host = hostOf(tab?.url);
   if (!host) return;
-  const { sites = {}, scope = 'all' } = await browser.storage.local.get(['sites', 'scope']);
+  const { sites = {}, scope = 'all' } = await api.storage.local.get(['sites', 'scope']);
   const e = { ...(sites[host] || {}) };
   const cur = e.mode || 'auto';
   if (scope === 'listed') {
@@ -77,5 +105,5 @@ browser.commands.onCommand.addListener(async (cmd) => {
   else e.mode = 'off';
   if (e.mode || e.theme) sites[host] = e;
   else delete sites[host];
-  await browser.storage.local.set({ sites });
+  await api.storage.local.set({ sites });
 });

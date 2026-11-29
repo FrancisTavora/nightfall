@@ -233,8 +233,14 @@ var NFCssIndex = (() => {
       // usually has it cached). Until then we don't know everything.
       missing++;
       if (!sheet.href) return;
-      fetch(sheet.href, { credentials: 'include', cache: 'force-cache' })
+      // Chrome applies the page's cross-site rules to add-on content scripts; its
+      // background worker may read the file instead.
+      const api = globalThis.browser ?? globalThis.chrome;
+      const foreign = !!globalThis.chrome?.dom && new URL(sheet.href).origin !== location.origin;
+      (foreign ? Promise.reject() : fetch(sheet.href, { credentials: 'include', cache: 'force-cache' }))
         .then((r) => (r.ok ? r.text() : Promise.reject()))
+        .catch(() => api.runtime.sendMessage({ type: 'css-text', url: sheet.href })
+          .then((t) => (typeof t === 'string' ? t : Promise.reject())))
         .then((text) => {
           const copy = parse(text);
           const o = [];

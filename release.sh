@@ -37,10 +37,10 @@ with open('manifest.json', 'w') as f:
 EOF
 echo "Version $current → $next"
 
-npx --yes web-ext@8 lint --ignore-files 'test/**' 'dist/**' 'release.sh' --warnings-as-errors
+npx --yes web-ext@8 lint --ignore-files 'test/**' 'dist/**' 'release.sh' 'build-chrome.sh' --warnings-as-errors
 
 npx --yes web-ext@8 sign --channel=unlisted \
-  --ignore-files 'test/**' 'dist/**' 'release.sh' \
+  --ignore-files 'test/**' 'dist/**' 'release.sh' 'build-chrome.sh' \
   --artifacts-dir=dist
 
 signed=$(ls -t dist/*.xpi | head -1)

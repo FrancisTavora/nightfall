@@ -83,6 +83,7 @@ export async function launch({ extension = true, width = 1400, height = 1000 } =
         parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', x: Math.round(x), y: Math.round(y), duration: 60 }] }] });
       await sleep(wait);
     },
+    activate: () => send('browsingContext.activate', { context: ctx }),
     async close() {
       try { await send('session.end'); } catch { /* already gone */ }
       ff.kill();

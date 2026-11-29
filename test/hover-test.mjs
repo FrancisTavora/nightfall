@@ -1,6 +1,7 @@
 // Real-Firefox check: hovering must never paint a light background, not even for a frame.
 //   node test/hover-test.mjs
-import { launch, serve, sleep } from './ff.mjs';
+// NF_BROWSER=chrome runs it in Chromium (after ./build-chrome.sh).
+const { launch, serve, sleep } = await import(process.env.NF_BROWSER === 'chrome' ? './cr.mjs' : './ff.mjs');
 
 const IDS = ['plain', 'fade', 'js', 'parent', 'kid', 'btn'];
 const srv = await serve();
@@ -57,6 +58,7 @@ try {
     darkwall: getComputedStyle(document.getElementById('darkwall')).backgroundImage,
     xwall: getComputedStyle(document.getElementById('xwall')).backgroundImage,
     useicon: getComputedStyle(document.getElementById('useicon')).color,
+    cpath: getComputedStyle(document.getElementById('cpath')).fill,
     xpath: getComputedStyle(document.getElementById('xpath')).stroke,
   })`);
   const check = (name, ok, got) => { if (!ok) failed = true; console.log(`${ok ? 'ok   ' : 'WRONG'} ${name}: ${got}`); };
@@ -73,6 +75,7 @@ try {
   check('light wallpaper behind text dimmed', st.lightwall.startsWith('linear-gradient(rgba(0, 0, 0'), st.lightwall.slice(0, 60));
   check('light wallpaper from another site dimmed', st.xwall.startsWith('linear-gradient(rgba(0, 0, 0'), st.xwall.slice(0, 60));
   check('dark wallpaper left alone', st.darkwall.startsWith('url('), st.darkwall.slice(0, 60));
+  check('icon in the text color stays light', light(st.cpath), st.cpath);
   check('icon drawn from an SVG sprite stands out', light(st.useicon) && !/rgb\(\d{1,2},/.test(st.xpath), `${st.useicon} / sprite ${st.xpath}`);
 
   // A rule that recolors the hovered element's sibling.

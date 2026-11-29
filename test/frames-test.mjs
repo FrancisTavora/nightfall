@@ -1,6 +1,7 @@
 // Frames: see-through frames must not turn into white panels, and frames a page fills
 // by script (Gmail) must be darkened too.
-import { launch, serve, sleep } from './ff.mjs';
+// NF_BROWSER=chrome runs it in Chromium (after ./build-chrome.sh).
+const { launch, serve, sleep } = await import(process.env.NF_BROWSER === 'chrome' ? './cr.mjs' : './ff.mjs');
 
 const srv = await serve(8773);
 const ff = await launch({ width: 700, height: 300 });
@@ -8,7 +9,7 @@ let failed = false;
 const check = (name, ok, got) => { if (!ok) failed = true; console.log(`${ok ? 'ok   ' : 'WRONG'} ${name.padEnd(48)} ${got}`); };
 try {
   await ff.goto(`${srv.url}/test/scheme-frame.html`);
-  await ff.send('browsingContext.activate', { context: ff.ctx });
+  await ff.activate();
   await sleep(2500);
   const s = await ff.eval(`JSON.stringify((() => { const d = document.getElementById('nav').contentDocument;
     return [getComputedStyle(d.documentElement).colorScheme, getComputedStyle(d.getElementById('first')).color]; })())`);

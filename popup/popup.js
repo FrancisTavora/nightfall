@@ -1,5 +1,7 @@
 'use strict';
 
+const api = globalThis.browser ?? globalThis.chrome;
+
 // Keep in sync with src/content.js.
 const THEME_KEYS = ['darkness', 'contrast', 'dimImages', 'brightness', 'pageContrast', 'sepia', 'grayscale'];
 const DEFAULTS = { enabled: true, scope: 'all', auto: 'always', timeFrom: '19:00', timeTo: '07:00',
@@ -26,7 +28,7 @@ function setEntry(e) {
 function save(patch) {
   changedHere = true;
   Object.assign(cfg, patch);
-  browser.storage.local.set(patch);
+  api.storage.local.set(patch);
   render();
   setTimeout(refreshStatus, 450);
 }
@@ -191,7 +193,7 @@ async function refreshStatus() {
   if (!cfg.enabled) { el.textContent = 'Nightfall is off everywhere.'; return; }
   if (tabId === null || !host) { el.textContent = ''; return; }
   try {
-    status = await browser.tabs.sendMessage(tabId, { type: 'status' }, { frameId: 0 });
+    status = await api.tabs.sendMessage(tabId, { type: 'status' }, { frameId: 0 });
   } catch {
     status = null;
     el.textContent = 'Reload the page to apply.';
@@ -218,9 +220,9 @@ function showTab(name) {
 }
 
 async function init() {
-  cfg = { ...DEFAULTS, ...(await browser.storage.local.get(DEFAULTS)) };
-  const { lastReport } = await browser.storage.local.get('lastReport');
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  cfg = { ...DEFAULTS, ...(await api.storage.local.get(DEFAULTS)) };
+  const { lastReport } = await api.storage.local.get('lastReport');
+  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? null;
   try {
     const u = new URL(tab.url);
@@ -264,12 +266,12 @@ async function init() {
 
   $('pick').disabled = tabId === null || !host;
   $('pick').addEventListener('click', async () => {
-    try { await browser.tabs.sendMessage(tabId, { type: 'pick' }); } catch { /* page not ready */ }
+    try { await api.tabs.sendMessage(tabId, { type: 'pick' }); } catch { /* page not ready */ }
     window.close();
   });
   $('copyReport').disabled = !lastReport;
   $('copyReport').addEventListener('click', async () => {
-    const { lastReport: r } = await browser.storage.local.get('lastReport');
+    const { lastReport: r } = await api.storage.local.get('lastReport');
     if (!r) return;
     await navigator.clipboard.writeText(r);
     $('copyReport').textContent = 'Copied!';

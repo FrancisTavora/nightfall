@@ -1,6 +1,7 @@
 # Nightfall
 
-A dark-mode extension for Firefox, built to fix what Dark Reader gets wrong:
+A dark-mode extension for Firefox and Chrome/Chromium (also Brave, Edge, Vivaldi, Opera),
+built to fix what Dark Reader gets wrong:
 
 - **Only darkens what is really light.** It reads the color each element actually renders
   with, so dark navbars, photos and bright buttons are left alone.
@@ -26,7 +27,7 @@ A dark-mode extension for Firefox, built to fix what Dark Reader gets wrong:
   for render-blocking stylesheets instead of reading every element twice, and a late
   stylesheet is compared with/without itself so only the elements it changed are re-read.
 
-## Install
+## Install in Firefox
 
 Temporary (removed when Firefox restarts):
 
@@ -45,6 +46,96 @@ AMO_JWT_SECRET=…
 Then for every new version run `./release.sh` (bumps the version, lints, signs) and drag
 `dist/nightfall-<version>.xpi` into Firefox. It updates in place and keeps your settings.
 
+## Chrome, Chromium, Brave, Edge, Vivaldi, Opera
+
+Works in any Chromium-based browser, version 111 or newer. The code is the same as the
+Firefox version, so everything under [Use](#use) works the same way.
+
+### Install
+
+Chrome only installs add-ons from its own store with one click. Nightfall isn't on the
+store, so you load it as an unpacked folder instead. It stays installed when the browser
+restarts.
+
+1. Download `nightfall-chrome-<version>.zip` from the
+   [releases page](https://github.com/FrancisTavora/nightfall/releases).
+2. Unzip it somewhere it can stay, for example `~/Apps/nightfall`. **Don't delete or move
+   this folder afterwards**: the browser runs Nightfall from it.
+3. Open the extensions page: `chrome://extensions` (Brave: `brave://extensions`, Edge:
+   `edge://extensions`, Vivaldi: `vivaldi://extensions`, Opera: `opera://extensions`).
+4. Turn on **Developer mode** (a switch in the top right; in Edge it's in the left
+   sidebar).
+5. Click **Load unpacked** and pick the unzipped folder (the one with `manifest.json`
+   directly inside it).
+
+Nightfall starts at once on new and reloaded tabs. Tabs that were already open need a
+reload.
+
+### Put the icon on the toolbar
+
+New extensions are hidden behind the puzzle-piece icon. Click the puzzle piece, then the
+pin next to Nightfall. Click the moon icon to open the settings (see [Use](#use)).
+
+### Keyboard shortcut
+
+`Alt+Shift+D` turns Nightfall on/off for the current site. If it doesn't work, the
+browser or another extension may already use that key. Set another one at
+`chrome://extensions/shortcuts` (Brave: `brave://extensions/shortcuts`, and so on).
+
+### Optional settings
+
+Open `chrome://extensions` and click **Details** on Nightfall's card:
+
+- **Site access**: leave it on *On all sites*. If you pick *On click*, the page stays
+  light until you click the Nightfall icon on each site.
+- **Allow in Incognito**: off by default. Turn it on for dark private windows.
+- **Allow access to file URLs**: turn it on to darken local files opened in the browser
+  (`file:///…`).
+
+### What it can't change
+
+Browsers don't let extensions change their own pages:
+
+- Settings and other built-in pages (`chrome://…`, `brave://…`, `edge://…`).
+- The Chrome Web Store and other extensions' pages.
+- The new tab page.
+- The built-in PDF viewer. Use the browser's own dark theme for these.
+
+For those the popup says "This page can’t be changed". PDFs inside Google Drive and
+Classroom are web pages, so they *are* darkened.
+
+### Update
+
+1. Download the new zip and unzip it over the same folder (replace the files).
+2. On `chrome://extensions`, click the circular reload arrow on Nightfall's card.
+3. Reload your open tabs.
+
+Your settings are kept, because they're stored in the browser, not in the folder. If you
+unzip to a *new* folder and load that instead, remove the old copy first. Settings then
+start over.
+
+### Remove
+
+Click **Remove** on Nightfall's card at `chrome://extensions`, then delete the folder.
+
+### Troubleshooting
+
+- **"Disable developer mode extensions" message at startup** (some browsers, mostly
+  Edge): click the × or *Keep*. Choosing *Turn off* disables Nightfall until you turn it
+  back on at the extensions page.
+- **An "Errors" button on the card**: click it to see what went wrong. Please include
+  that text when reporting a bug.
+- **A page still looks wrong**: in the popup, try **More → Invert** for that site. To
+  report it, use **Click the spot…** and paste what it copies into an issue.
+- **Nothing happens on any site**: check that Nightfall's switch on its card is on, that
+  Site access is *On all sites*, and that the popup's header switch is on.
+
+### Build it yourself
+
+`./build-chrome.sh` makes `dist/chrome/` (load that folder unpacked) and
+`dist/nightfall-chrome-<version>.zip`. Only the manifest (Manifest V3) and PNG icons
+differ from the Firefox version.
+
 ## Test in real Firefox
 
 `node test/firefox-run.mjs <url> out.png` starts a headless Firefox with the extension,
@@ -55,6 +146,10 @@ opens the page and saves a screenshot plus any page errors (`--off` for comparis
 - `node test/frames-test.mjs`: see-through frames (Gmail chat) and frames filled by script.
 - `node test/css-change-test.mjs`: late CSS, class toggles, injected rules, shadow DOM.
 - `node test/perf.mjs [--off] <url>…`: time Nightfall spends on load and while hovering.
+
+Chromium: run `./build-chrome.sh`, then put `NF_BROWSER=chrome` in front of
+`firefox-run.mjs`, `hover-test.mjs` or `frames-test.mjs`. `node test/chrome-smoke.mjs`
+checks the popup, its settings and the status call in Chromium.
 
 ## Use
 

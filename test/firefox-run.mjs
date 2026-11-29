@@ -4,7 +4,8 @@
 //
 // --off       open the page without the extension (for comparison)
 // --pre "js"  run, then resize the window (makes Docs repaint), then --eval
-import { launch, sleep } from './ff.mjs';
+// NF_BROWSER=chrome uses Chromium (after ./build-chrome.sh).
+const { launch, sleep } = await import(process.env.NF_BROWSER === 'chrome' ? './cr.mjs' : './ff.mjs');
 
 const args = process.argv.slice(2);
 const url = args[0];
@@ -18,7 +19,8 @@ try {
   await sleep(wait);
   if (opt('--pre')) {
     await ff.eval(opt('--pre'));
-    await ff.send('browsingContext.setViewport', { context: ff.ctx, viewport: { width: 1300, height: 1000 } });
+    if (process.env.NF_BROWSER === 'chrome') await ff.send('Emulation.setDeviceMetricsOverride', { width: 1300, height: 1000, deviceScaleFactor: 1, mobile: false });
+    else await ff.send('browsingContext.setViewport', { context: ff.ctx, viewport: { width: 1300, height: 1000 } });
     await sleep(3000);
   }
   if (opt('--eval')) console.log('eval:', JSON.stringify(await ff.eval(opt('--eval'))));

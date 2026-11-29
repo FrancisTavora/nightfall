@@ -17,6 +17,11 @@
   window.__nightfallLoaded = true;
 
   const api = globalThis.browser ?? globalThis.chrome;
+  // Chrome holds content scripts to the page's cross-site rules, so reading another site's
+  // file from here only fails noisily: ask the background worker straight away.
+  // (Newer Chrome also has `browser`, so test for a Chrome-only API.)
+  const PAGE_CORS = !!globalThis.chrome?.dom;
+  const CR_DOM = !('openOrClosedShadowRoot' in Element.prototype) ? globalThis.chrome?.dom ?? null : null;
   const C = NFColor;
   const DOC = document;
   const IS_TOP = window === window.top;
@@ -501,12 +506,16 @@
     }
     const abs = new URL(url, DOC.baseURI).href;
     let res = null;
-    try { res = await fetch(abs, { credentials: 'include', cache: 'force-cache' }); } catch { /* blocked */ }
+    const foreign = PAGE_CORS && /^https?:/.test(abs) && new URL(abs).origin !== location.origin;
+    if (!foreign) {
+      try { res = await fetch(abs, { credentials: 'include', cache: 'force-cache' }); } catch { /* blocked */ }
+    }
     if (!res || !res.ok) {
       // The picture's site doesn't let pages read it: the add-on's background page can.
       let r = null;
       try { r = await api.runtime.sendMessage({ type: 'img-info', url: abs, crop }); } catch { /* ignore */ }
       if (!r) return 'keep';
+      if (r.svg) return svgVerdict(r.svg);
       if (!crop) lums.set(url, r.lum);
       return r.v;
     }
@@ -534,7 +543,7 @@
       // SVG files don't decode this way; the background page can draw them.
       const text = await blob.text();
       if (!/<svg[\s>]/i.test(text)) return 'keep';
-      if (text.length < 3e6) {
+      if (text.length < 3e6 && !PAGE_CORS) {
         try {
           const v = await api.runtime.sendMessage({ type: 'svg-verdict', svg: text });
           if (v) return v;
@@ -670,12 +679,15 @@
     const fill = cs.fill;
     if (fill && fill.startsWith('rgb')) {
       const c = C.parse(fill);
-      if (c && c.a > 0 && el.tagName !== 'text' && el.tagName !== 'tspan' && isSvgBackground(el, root, c)) {
+      // Painted in the text color (fill: currentColor): an icon that follows the text, whose
+      // color may already be Nightfall's light one, so it can't be read as a light surface.
+      const ink = fill === cs.color;
+      if (c && c.a > 0 && !ink && el.tagName !== 'text' && el.tagName !== 'tspan' && isSvgBackground(el, root, c)) {
         const n = mapBg(c);
         if (P.toneOn || !C.same(n, c)) decl.push(`fill:${out(n)}`);
         backdrop = { bg: C.blend(n, backdrop.bg), ob: C.blend(c, backdrop.ob) };
         svgBg.set(root, backdrop);
-      } else if (c && c.a > 0 && isSvgSurface(c, backdrop.ob)) {
+      } else if (c && c.a > 0 && !ink && isSvgSurface(c, backdrop.ob)) {
         // Painted in (nearly) the page's original background color: corner masks,
         // cut-outs, panels. Darken it like a background instead of leaving a white patch.
         const n = mapBg(c);
@@ -797,7 +809,11 @@
   let listeners = null;
 
   function shadowOf(el) {
-    return el.openOrClosedShadowRoot || el.shadowRoot || null;
+    // Closed shadow roots too: Firefox exposes them to add-ons on the element, Chrome
+    // through chrome.dom.
+    const sr = el.openOrClosedShadowRoot || el.shadowRoot;
+    if (sr || !CR_DOM || !(el instanceof HTMLElement)) return sr || null;
+    try { return CR_DOM.openOrClosedShadowRoot(el) || null; } catch { return null; }
   }
 
   function adoptShadow(sr) {
@@ -1745,9 +1761,10 @@
   });
 
   if (IS_TOP) {
-    api.runtime.onMessage.addListener((msg) => {
+    // sendResponse rather than a returned promise: works in both Firefox and Chrome.
+    api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg?.type === 'status') {
-        return Promise.resolve({ host, mode, siteMode: siteMode(), nativeDark, scheduledOff: cfg.enabled && !autoActive(),
+        sendResponse({ host, mode, siteMode: siteMode(), nativeDark, scheduledOff: cfg.enabled && !autoActive(),
           rules: rules.length, canvasApp: canvasHooked });
       }
     });
