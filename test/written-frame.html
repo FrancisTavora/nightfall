@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Frames filled by script</title>
+<style>body{margin:0;font:14px sans-serif;display:flex;background:#fff;color:#202124} iframe{border:0;width:220px;height:260px}</style></head>
+<body>
+<!-- Gmail builds parts of its UI in about:blank frames it writes into from the parent -->
+<iframe id="w1"></iframe><iframe id="w2"></iframe><iframe id="w3"></iframe>
+<script>
+  const page = '<!doctype html><html><head><style>body{margin:0;background:#fff;color:#202124;font:14px sans-serif;padding:10px}.nav{background:#f6f8fc;padding:8px}</style></head><body><div class="nav" id="nav">Shortcuts<br>Home<br>Spaces</div></body></html>';
+  // 1: written right away; 2: written after a while; 3: written in two steps
+  const fill = (id) => { const d = document.getElementById(id).contentDocument; d.open(); d.write(page); d.close(); };
+  fill('w1');
+  setTimeout(() => fill('w2'), 600);
+  setTimeout(() => { const d = document.getElementById('w3').contentDocument; d.open(); d.write(page.slice(0, 120)); setTimeout(() => { d.write(page.slice(120)); d.close(); }, 300); }, 300);
+</script></body></html>

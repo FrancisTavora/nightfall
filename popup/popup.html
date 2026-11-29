@@ -1,0 +1,122 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="../icons/icon.svg" alt="" width="22" height="22">
+    <h1>Nightfall</h1>
+    <label class="switch" title="Turn Nightfall on or off everywhere">
+      <input type="checkbox" id="enabled"><span></span>
+    </label>
+  </header>
+
+  <section class="site">
+    <div class="site-row">
+      <div class="host" id="host">—</div>
+      <div class="pill" id="sitePill" role="group" aria-label="Dark mode on this site">
+        <button data-on="1">On</button>
+        <button data-on="0">Off</button>
+      </div>
+    </div>
+    <p class="status" id="status"></p>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button data-tab="adjust" class="on">Adjust</button>
+    <button data-tab="sites">Site list</button>
+    <button data-tab="more">More</button>
+  </nav>
+
+  <!-- Adjust -->
+  <section class="tab" id="tab-adjust">
+    <button class="wide" id="onlyHere" title="Keep these adjustments for this site only">
+      Only for <span id="onlyHost">this site</span>
+    </button>
+    <p class="hint" id="onlyHint">Changes apply to every site.</p>
+
+    <div class="slider" data-key="darkness" data-min="0" data-max="100" data-step="5" data-unit="%">
+      <label>Background darkness</label>
+    </div>
+    <div class="slider" data-key="brightness" data-min="50" data-max="150" data-step="5" data-unit="%" data-center="100">
+      <label>Brightness</label>
+    </div>
+    <div class="slider" data-key="pageContrast" data-min="50" data-max="150" data-step="5" data-unit="%" data-center="100">
+      <label>Contrast</label>
+    </div>
+    <div class="slider" data-key="sepia" data-min="0" data-max="100" data-step="5" data-unit="%">
+      <label>Sepia</label>
+    </div>
+    <div class="slider" data-key="grayscale" data-min="0" data-max="100" data-step="5" data-unit="%">
+      <label>Grayscale</label>
+    </div>
+
+    <div class="field">
+      <label>Faint text</label>
+      <div class="seg seg3" id="textFix">
+        <button data-v="3" title="Only fix text that is nearly invisible">Light fix</button>
+        <button data-v="4.5" title="Make all text comfortably readable (recommended)">Normal</button>
+        <button data-v="7" title="Make all text extra bright and crisp">Strong</button>
+      </div>
+      <p class="hint">Gray or faded text is brightened until it is easy to read on the dark background.</p>
+    </div>
+
+    <label class="check"><input type="checkbox" id="dimImages"> Dim images and videos</label>
+    <button class="link" id="reset">Reset to defaults</button>
+  </section>
+
+  <!-- Site list -->
+  <section class="tab" id="tab-sites" hidden>
+    <div class="field">
+      <label>Darken</label>
+      <div class="seg seg2" id="scope">
+        <button data-scope="all">All sites</button>
+        <button data-scope="listed">Only sites on the list</button>
+      </div>
+      <p class="hint" id="scopeHint"></p>
+    </div>
+    <ul class="sites" id="siteList"></ul>
+    <p class="hint empty" id="siteEmpty">No sites yet. Use On / Off at the top to add the current site.</p>
+  </section>
+
+  <!-- More -->
+  <section class="tab" id="tab-more" hidden>
+    <div class="field">
+      <label>Turn on automatically</label>
+      <div class="seg seg3" id="auto">
+        <button data-auto="always">Always</button>
+        <button data-auto="system">System dark</button>
+        <button data-auto="time">Schedule</button>
+      </div>
+      <div class="times" id="times" hidden>
+        from <input type="time" id="timeFrom"> to <input type="time" id="timeTo">
+      </div>
+      <p class="hint" id="autoHint"></p>
+    </div>
+
+    <div class="field">
+      <label>How to darken this site</label>
+      <div class="seg seg2" id="how">
+        <button data-how="smart" title="Recolor only what is light (best)">Smart</button>
+        <button data-how="filter" title="Invert the whole page (for stubborn sites)">Invert</button>
+      </div>
+    </div>
+
+    <label class="check"><input type="checkbox" id="skipDark"> Skip sites that are already dark</label>
+
+    <div class="field">
+      <label>Something looks wrong?</label>
+      <div class="row2">
+        <button class="wide" id="pick">Click the spot…</button>
+        <button class="wide" id="copyReport" disabled>Copy last report</button>
+      </div>
+      <p class="hint">Click the white or broken spot on the page; a description of it is copied so you can paste it in a bug report.</p>
+    </div>
+  </section>
+
+  <footer>Alt+Shift+D: on/off for this site</footer>
+  <script src="popup.js"></script>
+</body>
+</html>

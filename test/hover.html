@@ -1,0 +1,72 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Nightfall hover test</title>
+<style>
+  body { font: 15px Arial, sans-serif; background: #fff; color: #202124; margin: 20px; }
+  .row { padding: 12px 16px; margin: 6px 0; width: 320px; border-radius: 20px; cursor: pointer; }
+  /* Like Docs' tab list / Classroom's sidebar: nothing until hover, then a light tint. */
+  #plain:hover { background: #f1f3f4; }
+  #fade { transition: background-color .25s, color .25s; }
+  #fade:hover { background: #e8eaed; }
+  #js { transition: background-color .25s; }
+  #js.is-hover { background: #e8f0fe; }
+  #parent:hover .kid { background: #fce8e6; color: #000; }
+  .kid { display: inline-block; padding: 2px 8px; transition: background-color .25s; }
+  #btn { background: #fff; border: 1px solid #dadce0; transition: background-color .25s, box-shadow .25s; }
+  #btn:hover { background: #f8f9fa; box-shadow: 0 1px 3px rgba(60,64,67,.3); }
+  #btn:active { background: #e8eaed; }
+  /* icons */
+  .ico { display: inline-block; width: 24px; height: 24px; vertical-align: middle; }
+  #bgicon { background: url(icon-dark.png) center/contain no-repeat; }
+  #pseudoicon::before { content: url(icon-dark.png); }
+  /* Classroom-style corner: white panel-colored shape on a light bar */
+  #bar { background: #f0f4f9; width: 200px; height: 40px; }
+  /* Shopee-style image box */
+  #shop { position: relative; width: 96px; height: 96px; }
+  #shop img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+  /* hover recolors the next sibling (and only that) */
+  .sa:hover + .sb { background: #fff; color: #222; }
+  .sa, .sb { display: inline-block; padding: 8px; }
+</style>
+</head>
+<body>
+  <div class="row" id="plain">Plain :hover, no transition</div>
+  <div class="row" id="fade">:hover with a fade</div>
+  <div class="row" id="js">Class added by script on mouseenter</div>
+  <div class="row" id="parent">Parent hover changes <span class="kid" id="kid">child</span></div>
+  <div class="row" id="btn">White button, hover + active</div>
+  <p>Icons: <span class="ico" id="bgicon"></span> <span class="ico" id="pseudoicon"></span>
+     <img id="imgicon" src="icon-dark.png" width="24" height="24"> <img id="photo" src="photo.png" width="48" height="48">
+     <img id="product" src="white-product.png" width="48" height="48"></p>
+  <div id="bar"><svg width="40" height="40" viewBox="0 0 40 40"><path id="corner" d="M0 40V0h40Q0 0 0 40z" fill="#fff"/></svg></div>
+  <div id="shop"><picture><img id="shopimg" src="photo.png"></picture></div>
+  <!-- Facebook-style animated reaction drawn on a canvas, and a white chart canvas -->
+  <div style="background:#f7f7f7;width:60px;height:60px;display:inline-block"><img id="blend" src="white-product.png" width="60" height="60" style="mix-blend-mode:multiply"></div>
+  <div><span class="sa" id="sa">Hover me</span><span class="sb" id="sibtip">Next to it</span></div>
+  <!-- LinkedIn-style close buttons: icon as a CSS mask, and as an SVG <use> of a sprite -->
+  <svg style="display:none"><symbol id="x-icon" viewBox="0 0 16 16"><path id="xpath" d="M2 2L14 14M14 2L2 14" stroke="currentColor" stroke-width="2"/></symbol></svg>
+  <button style="background:#eef3f8;color:rgba(0,0,0,.6);border:0;padding:6px">
+    <span id="maskicon" style="display:inline-block;width:16px;height:16px;background-color:#666;mask:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 2L14 14M14 2L2 14' stroke='black' stroke-width='2'/%3E%3C/svg%3E&quot;) center/contain no-repeat"></span>
+    <svg id="useicon" width="16" height="16"><use href="#x-icon"/></svg>
+  </button>
+  <!-- Gmail-style theme picture behind a panel of light text, and a dark one -->
+  <div id="lightwall" style="width:700px;height:350px;background:url(light-wall.png) center/cover;color:#fff">Shortcuts<br>Home</div>
+  <div id="xwall" style="width:700px;height:350px;color:#fff">Spaces (picture from another site)</div>
+  <script>document.getElementById('xwall').style.background = 'url(http://localhost:' + location.port + '/test/light-wall.png) center/cover';</script>
+  <div id="darkwall" style="width:400px;height:250px;background:url(dark-wall.png) center/cover;color:#fff">Spaces</div>
+  <canvas id="emoji" width="96" height="96" style="width:48px;height:48px"></canvas>
+  <canvas id="chart" width="200" height="120"></canvas>
+<script>
+  { const x = document.getElementById('emoji').getContext('2d');
+    x.fillStyle = '#ffcc4d'; x.beginPath(); x.arc(48, 48, 46, 0, 7); x.fill();
+    x.fillStyle = '#664500'; x.beginPath(); x.arc(32, 40, 6, 0, 7); x.arc(64, 40, 6, 0, 7); x.fill();
+    const c = document.getElementById('chart').getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, 200, 120); c.fillStyle = '#333'; c.fillRect(20, 40, 20, 70); c.fillRect(60, 20, 20, 90); }
+  const j = document.getElementById('js');
+  j.addEventListener('mouseenter', () => j.classList.add('is-hover'));
+  j.addEventListener('mouseleave', () => j.classList.remove('is-hover'));
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Nightfall fixture</title>
+<script>
+  // Minimal WebExtension stub so content.js runs as a normal page script.
+  const listeners = [];
+  window.browser = {
+    storage: {
+      local: { get: async (d) => ({ ...d }), set: async () => {} },
+      onChanged: { addListener: (f) => listeners.push(f) },
+    },
+    runtime: { sendMessage: async () => ({ host: location.hostname }), onMessage: { addListener() {} } },
+  };
+</script>
+<script src="../src/color.js"></script>
+<script src="../src/content.js"></script>
+<style>
+  body { font: 15px/1.5 Arial, sans-serif; background: #121212; color: #e0e0e0; margin: 0; }
+  nav { background: #202124; color: #e8eaed; padding: 10px 20px; }
+  main { padding: 20px; background: #f1f3f4; }
+  .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(60,64,67,.3); padding: 14px; margin-bottom: 14px; }
+  .nested { background: #f8f9fa; border: 1px solid #dadce0; padding: 10px; }
+  .nested .inner { background: #e8eaed; padding: 8px; }
+  .btn { background: #1a73e8; color: #fff; border: 0; padding: 8px 14px; border-radius: 4px; }
+  .btn2 { background: #fff; color: #1a73e8; border: 1px solid #dadce0; padding: 8px 14px; border-radius: 4px; }
+  .btn2:hover { background: #e8f0fe; }
+  .muted { color: rgba(0,0,0,.54); }
+  .ring { box-shadow: 0 0 0 1px #dadce0; padding: 8px; }
+  .hl { background: #fef7e0; }
+  .grad { background: linear-gradient(#ffffff, #e0e0e0); padding: 10px; }
+  .ok { background: oklch(0.97 0.02 250); padding: 8px; }
+  .tag::before { content: "NEW"; background: #e6f4ea; color: #137333; padding: 0 4px; margin-right: 6px; }
+  a { color: #1a0dab; }
+  .page { position: relative; background: #fff; width: 400px; height: 120px; border: 1px solid #ccc; }
+  .page canvas { position: absolute; inset: 0; }
+</style>
+</head>
+<body>
+  <nav>Already-dark nav bar <button class="btn">Blue button</button></nav>
+  <main>
+    <div class="card" id="card">
+      <h2>White card on gray page</h2>
+      <p>Body text in #202124. <a href="#">A link</a>. <span class="muted">Secondary text at 54% black.</span></p>
+      <div class="nested">Nested light box with border
+        <div class="inner">Inner gray box</div>
+      </div>
+    </div>
+    <div class="card">
+      <button class="btn2" id="hoverbtn">Outlined (hover me)</button>
+      <div class="ring">Box-shadow ring instead of border</div>
+      <p class="hl">Pastel highlight</p>
+      <div class="grad">Gradient box</div>
+      <div class="ok">oklch() background</div>
+      <p class="tag">Pseudo-element badge</p>
+      <svg width="24" height="24" viewBox="0 0 24 24" id="icon"><path d="M12 2 2 22h20z" fill="#5f6368"/></svg>
+      <input placeholder="Placeholder text"> <select><option>Select</option></select>
+    </div>
+    <div class="card">
+      <p>Docs-like: white page div, transparent canvas with black text:</p>
+      <div class="page"><canvas id="docs" width="400" height="120"></canvas></div>
+      <p>Sheets-like: opaque white canvas:</p>
+      <canvas id="sheet" width="400" height="80" style="border:1px solid #ccc"></canvas>
+    </div>
+    <div class="card" id="host">Shadow DOM host</div>
+    <div id="dyn"></div>
+  </main>
+<script>
+  const t = document.getElementById('docs').getContext('2d');
+  t.font = '16px Arial'; t.fillStyle = '#000';
+  for (let i = 0; i < 5; i++) t.fillText('The quick brown fox jumps over the lazy dog ' + i, 10, 22 + i * 20);
+  const s = document.getElementById('sheet').getContext('2d');
+  s.fillStyle = '#fff'; s.fillRect(0, 0, 400, 80); s.strokeStyle = '#ddd';
+  for (let x = 0; x < 400; x += 80) { s.beginPath(); s.moveTo(x, 0); s.lineTo(x, 80); s.stroke(); }
+  s.fillStyle = '#000'; s.font = '13px Arial'; s.fillText('A1 cell', 6, 18);
+  const sr = document.getElementById('host').attachShadow({ mode: 'open' });
+  sr.innerHTML = '<style>.x{background:#fff;color:#333;border:1px solid #ddd;padding:6px}</style><div class="x">Inside shadow root</div>';
+  setTimeout(() => {
+    document.getElementById('dyn').innerHTML = '<div class="card">Added later by script (500 ms)</div>';
+  }, 500);
+</script>
+</body>
+</html>

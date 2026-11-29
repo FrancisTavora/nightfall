@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Nightfall Docs-canvas fixture</title>
+<script>
+  // Extension API stub, then load content.js with its Docs host check widened to this page.
+  window.browser = {
+    storage: { local: { get: async (d) => ({ ...d }), set: async () => {} }, onChanged: { addListener() {} } },
+    runtime: { sendMessage: async () => ({ host: location.hostname }), onMessage: { addListener() {} } },
+  };
+  for (const f of ['../src/color.js', '../src/palette.js', '../src/canvas-main.js', '../src/content.js']) {
+    const x = new XMLHttpRequest();
+    x.open('GET', f, false);
+    x.send();
+    const src = x.responseText.replace('/^docs\\.google\\.com$/', '/./');
+    (0, eval)(src + (f.includes('color') ? '\nwindow.NFColor = NFColor;' : f.includes('palette') ? '\nwindow.NFPalette = NFPalette;' : ''));
+  }
+</script>
+<style>
+  body { margin: 0; background: #f9fbfd; font: 14px Arial; }
+  .page { margin: 20px auto; width: 600px; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+</style>
+</head>
+<body>
+<div class="page"><canvas id="c" width="600" height="420"></canvas></div>
+<script>
+  // Draws like Google Docs does: white page fillRect, fillText runs, stroked table borders,
+  // shaded cells, a highlight, and an image via drawImage (must keep its colors).
+  const ctx = document.getElementById('c').getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 600, 420);
+  ctx.fillStyle = '#f4cccc'; ctx.fillRect(30, 30, 540, 34);            // pink section bar
+  ctx.fillStyle = '#7f1d1d'; ctx.font = 'bold 18px Arial'; ctx.fillText('LOOKING BACK', 44, 53);
+  ctx.fillStyle = '#000000'; ctx.font = '14px Arial';
+  ctx.fillText('Fritz: Not everyone looks at things like a CompSci student.', 40, 100);
+  ctx.fillText('Yaji: As an older, more technical student, I saw that...', 40, 122);
+  ctx.fillStyle = '#ffff00'; ctx.fillRect(38, 132, 120, 18);            // highlight
+  ctx.fillStyle = '#000000'; ctx.fillText('Highlighted text', 40, 146);
+  ctx.fillStyle = '#1155cc'; ctx.fillText('A link', 200, 146);
+  ctx.fillRect(200, 149, 42, 1);                                          // link underline
+  ctx.strokeStyle = '#000000'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.rect(30.5, 170.5, 540, 120); ctx.moveTo(300.5, 170.5); ctx.lineTo(300.5, 290.5); ctx.stroke();
+  ctx.fillStyle = '#d9ead3'; ctx.fillRect(31, 171, 269, 30);              // shaded header cell
+  ctx.fillStyle = '#000000'; ctx.font = 'bold 14px Arial';
+  ctx.fillText('Notable Responses:', 40, 191); ctx.fillText('Common Themes:', 310, 191);
+  ctx.font = 'italic 13px Arial'; ctx.fillStyle = '#434343';
+  ctx.fillText('Fresh perspectives from mixed year levels', 310, 220);
+  // "Image": a cream banner with a maroon block, drawn from another canvas.
+  const img = document.createElement('canvas'); img.width = 200; img.height = 80;
+  const ic = img.getContext('2d');
+  ic.fillStyle = '#fbf3ea'; ic.fillRect(0, 0, 200, 80); ic.fillStyle = '#7a1428'; ic.fillRect(10, 10, 60, 60);
+  ctx.drawImage(img, 30, 310);
+</script>
+</body>
+</html>

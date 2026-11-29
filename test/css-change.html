@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="slow.css?delay=800">
+<style>
+  .card { padding: 10px; margin: 6px; }
+  body.theme-light .panel { background: #fff; color: #222; }
+  .menu li { padding: 4px; }
+  .menu li:hover { background: #e8f0fe; }
+  .menu:hover .tip { background: #fffbe6; color: #333; }
+  .row.sel { background: #f1f3f4; }
+</style>
+</head><body>
+<div class="box" id="late">late stylesheet box</div>
+<div class="panel" id="panel">panel turns light when body gets a class</div>
+<div class="card" id="injected">gets a rule from insertRule</div>
+<div class="card" id="bigsheet">gets a rule from a big added stylesheet</div>
+<ul class="menu" id="menu"><li id="item">hover me</li><li>two</li><span class="tip" id="tip">tip</span></ul>
+<div class="row" id="row">row that gets .sel</div>
+<div id="shadowhost"></div>
+<script>
+  setTimeout(() => document.body.classList.add('theme-light'), 1500);
+  setTimeout(() => { const s = document.createElement('style'); document.head.appendChild(s); s.sheet.insertRule('#injected { background: #fafafa; color: #111 }'); }, 1800);
+  setTimeout(() => {
+    let css = '';
+    for (let i = 0; i < 2000; i++) css += `.x${i} { color: #${(i * 1234567 % 0xffffff).toString(16).padStart(6, '0')} }\n`;
+    css += '#bigsheet { background: #fdfdfd; border: 1px solid #eee }';
+    const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
+  }, 2100);
+  setTimeout(() => document.getElementById('row').classList.add('sel'), 2400);
+  setTimeout(() => {
+    const sr = document.getElementById('shadowhost').attachShadow({ mode: 'open' });
+    const sh = new CSSStyleSheet(); sh.replaceSync('.in { background: #ffffff; color: #000; padding: 8px }');
+    sr.adoptedStyleSheets = [sh];
+    sr.innerHTML = '<div class="in" id="in">inside shadow</div>';
+  }, 2600);
+</script>
+</body></html>

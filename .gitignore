@@ -1,0 +1,6 @@
+web-ext-artifacts/
+dist/
+*.xpi
+.amo-upload-uuid
+node_modules/
+.Rhistory
