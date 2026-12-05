@@ -1,0 +1,35 @@
+# CLAUDE.md
+
+Nightfall: a dark-mode browser extension (Firefox first, also Chromium browsers 111+) that only
+darkens what is really light, keeps text above a contrast target (4.5:1 default), and recolors
+Google Docs/Sheets/Slides canvas drawing calls. Public repo; README.md is the user guide.
+
+## Layout
+
+- `manifest.json`: Firefox manifest (MV2, `browser_action`); the single source of the version
+- `src/`: `content.js` (page recoloring), `color.js`/`palette.js` (color math), `cssindex.js`
+  (indexes page CSS so only affected elements are re-checked), `canvas-main.js` +
+  `main-shadow.js` (page-world hooks), `background.js`
+- `popup/`: settings popup; `icons/`: `icon.svg` (PNGs are generated for Chrome)
+- `test/`: real-browser tests (Node, WebDriver BiDi, no geckodriver) and fixture pages
+
+## Build, test, release
+
+No package.json and no dependencies to install; tests need Node and Firefox (and Chromium for
+the Chrome ones).
+
+```bash
+node test/hover-test.mjs; node test/settings-test.mjs; node test/frames-test.mjs; node test/css-change-test.mjs
+node test/firefox-run.mjs <url> out.png       # screenshot a page with the extension (--off to compare)
+./build-chrome.sh                             # dist/chrome/ + dist/nightfall-chrome-<version>.zip (needs rsvg-convert, zip)
+node test/chrome-smoke.mjs                    # Chromium checks, after build-chrome.sh
+npx web-ext lint --ignore-files 'test/**'
+./release.sh                                  # bumps version, lints, signs an unlisted .xpi via AMO
+```
+
+## Notes
+
+- Chrome build = same code, MV3 manifest generated from `manifest.json` by `build-chrome.sh`;
+  page-world copies of the color helpers get their own file names there.
+- `release.sh` reads AMO keys from `~/.config/nightfall/amo.env` (outside the repo). Never commit
+  keys; `dist/`, `*.xpi` and `.amo-upload-uuid` are git-ignored.
