@@ -14,8 +14,8 @@ built to fix what Dark Reader gets wrong:
 - **Google Docs / Sheets / Slides.** These draw each page onto a canvas, which is where
   Dark Reader leaves white pages with invisible text. Nightfall recolors the drawing calls
   themselves: the page and cell shading go dark, text goes light, table borders stay
-  visible, and pictures keep their real colors. If you change a setting while a Doc is
-  open, reload the tab to repaint the document area.
+  visible, and pictures keep their real colors. Turning it on/off or changing a setting
+  repaints an open Doc at once.
 - Other canvases are sampled: dark ink on a now-dark page, or a mostly white canvas, gets
   inverted.
 - Hover/focus colors, shadow DOM, content added later, iframes, `oklch()` colors.
@@ -173,8 +173,9 @@ Settings apply instantly, without colors fading through.
 - `test/fixture.html`: test page with the tricky cases (serve the folder, e.g.
   `python3 -m http.server`, and open `/test/fixture.html`; it stubs the extension API).
 - Tests (Node + Firefox, no dependencies): `node test/hover-test.mjs`, `settings-test.mjs`,
-  `frames-test.mjs`, `css-change-test.mjs`, `native-dark-test.mjs`; after `./build-chrome.sh`,
-  `node test/chrome-smoke.mjs`.
+  `frames-test.mjs`, `css-change-test.mjs`, `native-dark-test.mjs`, `toggle-test.mjs`,
+  `canvas-toggle-test.mjs`; `docs-live-test.mjs` (needs internet: a public Google Doc);
+  after `./build-chrome.sh`, `node test/chrome-smoke.mjs`.
 - Speed: `node test/bench.mjs [ff|cr|both] [--runs=3]` runs a Gmail-sized page
   (`test/heavy.html`) through load, app activity, scrolling, hovering, typing, a new
   stylesheet and opening a conversation, with and without Nightfall;

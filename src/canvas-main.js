@@ -36,7 +36,12 @@
     memo = new Map();
   }
   readState();
-  new MutationObserver(readState).observe(root, { attributes: true, attributeFilter: ['data-nf-canvas'] });
+  let lastState = root.getAttribute('data-nf-canvas');
+  new MutationObserver(() => {
+    readState();
+    const now = root.getAttribute('data-nf-canvas');
+    if (now !== lastState) { lastState = now; redrawAll(); }
+  }).observe(root, { attributes: true, attributeFilter: ['data-nf-canvas'] });
 
   function recolor(kind, s) {
     const key = kind + s;
@@ -87,4 +92,129 @@
   wrap('fill', fill, () => 'f');
   wrap('strokeRect', stroke, () => 'l');
   wrap('stroke', stroke, () => 'l');
+
+  // ---------- redrawing what is already on screen ----------
+  // Docs draws each page once and keeps the picture; turning Nightfall on or off (or a new
+  // darkness) would only show on parts it happens to draw again. So every canvas keeps a
+  // list of the drawing calls since it was last cleared completely, and when the colors
+  // change it is cleared and drawn again from that list, through the wrapped calls above
+  // (which pick the colors for the new state).
+  const NO_LOG = new Set(['getImageData', 'measureText', 'isPointInPath', 'isPointInStroke',
+    'getTransform', 'getLineDash', 'getContextAttributes', 'createLinearGradient',
+    'createRadialGradient', 'createConicGradient', 'createPattern', 'createImageData',
+    'isContextLost', 'drawFocusIfNeeded', 'constructor']);
+  const MAX_LOG = 150000;
+  const logs = new WeakMap();   // canvas → [[name, args] | [0, prop, value] | [1, matrix]]
+  const canvases = new Set();   // WeakRefs of canvases with a log
+  const depth = new WeakMap();  // canvas → save() nesting
+  let recording = true;
+  const props = [];             // [name, original descriptor] of every settable state property
+  const orig = {};
+  const propSet = new Map();
+  for (const name of Object.getOwnPropertyNames(proto)) {
+    const d = Object.getOwnPropertyDescriptor(proto, name);
+    if (d.set && name !== 'canvas') { props.push([name, d]); propSet.set(name, d); }
+    else if (typeof d.value === 'function') orig[name] = d.value;
+  }
+
+  // A fresh log that starts from the context's current state.
+  function startLog(ctx) {
+    const cv = ctx.canvas;
+    const log = [[1, ctx.getTransform()]];
+    for (const [name, d] of props) log.push([0, name, d.get.call(ctx)]);
+    log.push(['setLineDash', [ctx.getLineDash()]]);
+    for (let i = depth.get(cv) || 0; i > 0; i--) log.push(['save', []]);
+    if (!logs.has(cv)) canvases.add(new WeakRef(cv));
+    logs.set(cv, log);
+    return log;
+  }
+
+  // Does this rectangle cover the whole canvas (so nothing drawn before it still shows)?
+  function covers(ctx, x, y, w, h) {
+    const m = orig.getTransform.call(ctx);
+    if (m.b || m.c) return false;
+    const cv = ctx.canvas;
+    const x0 = Math.min(x * m.a, (x + w) * m.a) + m.e, x1 = Math.max(x * m.a, (x + w) * m.a) + m.e;
+    const y0 = Math.min(y * m.d, (y + h) * m.d) + m.f, y1 = Math.max(y * m.d, (y + h) * m.d) + m.f;
+    return x0 <= 0 && y0 <= 0 && x1 >= cv.width && y1 >= cv.height;
+  }
+
+  for (const name of Object.keys(orig)) {
+    if (NO_LOG.has(name)) continue;
+    const inner = proto[name];
+    const logged = {
+      [name](...args) {
+        if (recording && this.canvas instanceof HTMLCanvasElement) {
+          const cv = this.canvas;
+          if (name === 'save') depth.set(cv, (depth.get(cv) || 0) + 1);
+          else if (name === 'restore') depth.set(cv, Math.max(0, (depth.get(cv) || 0) - 1));
+          else if (name === 'reset') depth.set(cv, 0);
+          let log = logs.get(cv);
+          const full = (name === 'clearRect' || (name === 'fillRect' && this.globalAlpha === 1 &&
+            this.globalCompositeOperation === 'source-over')) && covers(this, ...args);
+          if (full || name === 'reset' || log === undefined) log = startLog(this);
+          if (log) {
+            if (log.length > MAX_LOG) logs.set(cv, null); // too busy to keep: wait for a clear
+            else log.push([name, args]);
+          }
+        }
+        return inner.apply(this, args);
+      },
+    }[name];
+    Object.defineProperty(proto, name, { value: logged, writable: true, configurable: true, enumerable: true });
+  }
+  for (const [name, d] of props) {
+    Object.defineProperty(proto, name, {
+      configurable: true, enumerable: d.enumerable, get: d.get,
+      set(v) {
+        if (recording && this.canvas instanceof HTMLCanvasElement) {
+          const log = logs.get(this.canvas);
+          if (log && log.length <= MAX_LOG) log.push([0, name, v]);
+        }
+        d.set.call(this, v);
+      },
+    });
+  }
+  // A canvas resized (even to the same size) is cleared and its state reset.
+  const cproto = HTMLCanvasElement.prototype;
+  for (const dim of ['width', 'height']) {
+    const d = Object.getOwnPropertyDescriptor(cproto, dim);
+    Object.defineProperty(cproto, dim, {
+      configurable: true, enumerable: d.enumerable, get: d.get,
+      set(v) { if (recording) { logs.delete(this); depth.delete(this); } d.set.call(this, v); },
+    });
+  }
+
+  function redraw(cv) {
+    const log = logs.get(cv);
+    if (!log) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    orig.save.call(ctx);
+    orig.setTransform.call(ctx, 1, 0, 0, 1, 0, 0);
+    orig.clearRect.call(ctx, 0, 0, cv.width, cv.height);
+    orig.restore.call(ctx);
+    // Back to the state the log starts from: no saved states, then its first entries.
+    for (let i = 0; i < 64; i++) orig.restore.call(ctx);
+    for (const e of log) {
+      if (e[0] === 1) orig.setTransform.call(ctx, e[1]);
+      else if (e[0] === 0) propSet.get(e[1]).set.call(ctx, e[2]);
+      else proto[e[0]].apply(ctx, e[1]);
+    }
+  }
+
+  function redrawAll() {
+    recording = false;
+    try {
+      const list = [];
+      for (const ref of canvases) {
+        const cv = ref.deref();
+        if (!cv || !logs.has(cv)) { canvases.delete(ref); continue; }
+        list.push(cv);
+      }
+      // Canvases drawn onto others (caches) first, then the ones on the page.
+      list.sort((a, b) => a.isConnected - b.isConnected);
+      for (const cv of list) { try { redraw(cv); } catch {} }
+    } finally { recording = true; }
+  }
 })();

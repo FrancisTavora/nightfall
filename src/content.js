@@ -32,7 +32,7 @@
   const THEME_KEYS = ['darkness', 'contrast', 'dimImages', 'brightness', 'pageContrast', 'sepia', 'grayscale'];
   const DEFAULTS = { enabled: true, scope: 'all', auto: 'always', timeFrom: '19:00', timeTo: '07:00',
     skipDark: true, darkness: 60, contrast: 4.5, dimImages: false, brightness: 100, pageContrast: 100,
-    sepia: 0, grayscale: 0, sites: {} };
+    sepia: 0, grayscale: 0, sites: {}, shortcut: 'Alt+Shift+D' };
 
   const SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'HEAD', 'TITLE', 'NOSCRIPT', 'TEMPLATE',
     'BR', 'WBR', 'BASE', 'PARAM', 'SOURCE', 'TRACK', 'VIDEO', 'AUDIO', 'IFRAME',
@@ -1815,6 +1815,29 @@
     if ((changes.sites && siteMode() !== 'auto') || (changes.skipDark && !cfg.skipDark)) nativeDark = false;
     reconcile();
   });
+
+  // ---------- the toggle shortcut ----------
+  // Firefox lets a page's own keyboard handling (Gmail, Docs, YouTube) take a key press
+  // before the add-on's shortcut sees it, so watch for it here too, ahead of the page.
+  // The background ignores the second request when both get through.
+  function shortcutMatches(e, sc) {
+    if (!sc) return false;
+    const parts = sc.split('+').map((x) => x.trim());
+    const key = parts.pop();
+    const want = new Set(parts.map((x) => x.toLowerCase()));
+    const ctrl = want.has('ctrl') || want.has('macctrl');
+    if (e.altKey !== want.has('alt') || e.shiftKey !== want.has('shift') ||
+        e.ctrlKey !== ctrl || e.metaKey !== want.has('command')) return false;
+    if (/^[A-Z]$/i.test(key)) return e.code === 'Key' + key.toUpperCase();
+    if (/^[0-9]$/.test(key)) return e.code === 'Digit' + key;
+    return e.code === key || e.key.toLowerCase() === key.toLowerCase();
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || !e.isTrusted || !shortcutMatches(e, cfg.shortcut)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    api.runtime.sendMessage({ type: 'toggle-site' }).catch?.(() => {});
+  }, true);
 
   // ---------- "report a spot" picker ----------
   // The popup asks every frame to start; the user clicks the spot that looks wrong and we

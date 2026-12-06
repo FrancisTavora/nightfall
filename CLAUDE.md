@@ -20,6 +20,7 @@ the Chrome ones).
 
 ```bash
 node test/hover-test.mjs; node test/settings-test.mjs; node test/frames-test.mjs; node test/css-change-test.mjs; node test/native-dark-test.mjs
+node test/toggle-test.mjs; node test/canvas-toggle-test.mjs; node test/docs-live-test.mjs   # last one needs internet
 node test/contrast-audit.mjs                  # text contrast/light backgrounds after heavy.html activity
 node test/bench.mjs both --runs=3             # speed on a Gmail-sized page (heavy.html), on vs off
 node test/profile.mjs storm                   # Chromium CPU profile of one bench phase
@@ -41,3 +42,8 @@ npx web-ext lint --ignore-files 'test/**'
   read); `cssindex.js` `ctxClasses`/`ctxAttrs` mark classes/attributes whose change can
   restyle descendants, which forces real re-reads. Read computed styles by property name
   (`cs.color`), never by dynamic key (`cs[k]`): much slower in Chromium.
+- Alt+Shift+D: pages with their own shortcuts (Gmail, Docs) can swallow it before Firefox
+  hands it to the add-on, so content.js also catches it (capture phase) and asks background.js;
+  `toggleSite()` ignores a second request within 500 ms.
+- Docs canvas: `canvas-main.js` logs each canvas's drawing calls since its last full clear and
+  replays them when `data-nf-canvas` changes, so toggling repaints without a reload.

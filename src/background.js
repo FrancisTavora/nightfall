@@ -15,6 +15,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   else if (msg?.type === 'svg-verdict') p = svgVerdict(msg.svg);
   else if (msg?.type === 'img-info') p = imgInfo(msg.url, msg.crop);
   else if (msg?.type === 'css-text') p = cssText(msg.url);
+  else if (msg?.type === 'toggle-site') p = toggleSite(hostOf(sender.tab?.url));
   else return false;
   p.then((v) => sendResponse(v ?? null), () => sendResponse(null));
   return true;
@@ -89,11 +90,14 @@ function svgVerdict(svg) {
   });
 }
 
-api.commands.onCommand.addListener(async (cmd) => {
-  if (cmd !== 'toggle-site') return;
-  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-  const host = hostOf(tab?.url);
-  if (!host) return;
+// Alt+Shift+D (or whatever the user set it to). Pages with their own keyboard shortcuts
+// (Gmail, Docs, YouTube) can swallow it before Firefox gives it to the add-on, so the
+// content script also watches for it and asks for the toggle here. Both may arrive for
+// one key press: the second one is ignored.
+let lastToggle = 0;
+async function toggleSite(host) {
+  if (!host || Date.now() - lastToggle < 500) return;
+  lastToggle = Date.now();
   const { sites = {}, scope = 'all' } = await api.storage.local.get(['sites', 'scope']);
   const e = { ...(sites[host] || {}) };
   const cur = e.mode || 'auto';
@@ -106,4 +110,20 @@ api.commands.onCommand.addListener(async (cmd) => {
   if (e.mode || e.theme) sites[host] = e;
   else delete sites[host];
   await api.storage.local.set({ sites });
+}
+
+api.commands.onCommand.addListener(async (cmd) => {
+  if (cmd !== 'toggle-site') return;
+  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+  toggleSite(hostOf(tab?.url));
 });
+
+// Tell content scripts the current shortcut (it can be changed in the browser's settings).
+async function saveShortcut() {
+  try {
+    const c = (await api.commands.getAll()).find((x) => x.name === 'toggle-site');
+    await api.storage.local.set({ shortcut: c?.shortcut || '' });
+  } catch {}
+}
+saveShortcut();
+api.commands.onChanged?.addListener(saveShortcut);
