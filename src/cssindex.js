@@ -98,6 +98,13 @@ var NFCssIndex = (() => {
     const attrs = new Set();          // attribute names in color rules
     const hasClasses = new Set();     // ... inside :has() (change recolors ancestors)
     const sibClasses = new Set();     // ... before a + / ~ combinator (recolors siblings)
+    // Classes / attributes that can change what the element's descendants (not just the
+    // element itself) look like on their own: used in an ancestor position (`.open .x`),
+    // inside :is()/:not() with a combinator, or in a rule that sets a CSS variable (which
+    // inherits). A change of anything else can only recolor the element itself, so its
+    // descendants keep their own colors and only need their backdrop updated.
+    const ctxClasses = new Set();
+    const ctxAttrs = new Set();
     const dyn = new Map();            // key → Map(selector → scope bits) for :hover etc.
     const pseudo = new Map();         // key → Set(selector) for colored ::before/::after
     let hostDyn = false;
@@ -131,20 +138,26 @@ var NFCssIndex = (() => {
       }
     }
 
-    function addSelector(part, isPseudoRule, out) {
+    // Classes and attribute names a selector piece refers to (state pseudo-classes count
+    // as the attributes that drive them).
+    function names(s, cls, att) {
+      for (const m of s.matchAll(CLASS_G)) cls.add(unesc(m[1]));
+      for (const m of s.matchAll(ATTR_G)) att.add(m[1].toLowerCase());
+      if (/:checked/.test(s)) { att.add('checked'); att.add('selected'); }
+      if (/:(?:disabled|enabled)/.test(s)) att.add('disabled');
+      if (/:(?:open|modal|popover-open)|\[open/.test(s)) att.add('open');
+    }
+
+    function addSelector(part, isPseudoRule, out, setsVar) {
       count++;
-      for (const m of part.matchAll(CLASS_G)) {
-        const c = unesc(m[1]);
-        classes.add(c);
-      }
-      for (const m of part.matchAll(ATTR_G)) attrs.add(m[1].toLowerCase());
-      if (/:checked/.test(part)) { attrs.add('checked'); attrs.add('selected'); }
-      if (/:(?:disabled|enabled)/.test(part)) attrs.add('disabled');
-      if (/:(?:open|modal|popover-open)|\[open/.test(part)) attrs.add('open');
+      names(part, classes, attrs);
       if (part.includes(':has(')) {
         for (const m of part.matchAll(CLASS_G)) hasClasses.add(unesc(m[1]));
       }
       const { parts, combs } = compounds(part);
+      const last = parts.length ? parts[parts.length - 1] : '';
+      if (setsVar || part.includes(':has(') || /\([^()]*[\s>+~]/.test(last)) names(part, ctxClasses, ctxAttrs);
+      else for (let i = 0; i < parts.length - 1; i++) names(parts[i], ctxClasses, ctxAttrs);
       if (combs.some((c) => c === '+' || c === '~')) {
         for (const m of part.matchAll(CLASS_G)) sibClasses.add(unesc(m[1]));
       }
@@ -154,14 +167,16 @@ var NFCssIndex = (() => {
           let k = -1;
           for (let i = 0; i < parts.length; i++) if (DYN.test(parts[i])) k = i;
           if (k >= 0) {
-            const bits = k === parts.length - 1 ? 1 : (combs[k] === '+' || combs[k] === '~') ? 4 : 2;
+            let bits = k === parts.length - 1 ? 1 : (combs[k] === '+' || combs[k] === '~') ? 4 : 2;
+            // A variable set on hover reaches everything inside through inheritance.
+            if (setsVar && bits === 1) bits = 2;
             const host = join(parts, combs, k);
             let rest = null;
-            if (bits === 2) { rest = join(parts, combs, parts.length - 1); if (!valid(rest)) rest = null; }
+            if (bits === 2 && !setsVar) { rest = join(parts, combs, parts.length - 1); if (!valid(rest)) rest = null; }
             let sib = null;
             if (bits === 4) {
               const t = parts[k + 1].replace(DYN_G, '') || '*';
-              sib = { sel: valid(t) ? t : null, deep: k + 1 < parts.length - 1, far: combs[k] === '~' };
+              sib = { sel: valid(t) ? t : null, deep: setsVar || k + 1 < parts.length - 1, far: combs[k] === '~' };
             }
             if (valid(host)) addTo(dyn, keyOf(parts[k].replace(DYN_G, '')), host, bits, rest, sib);
             else addTo(dyn, '*', '*', bits, null); // couldn't simplify: any element may be the trigger
@@ -179,13 +194,16 @@ var NFCssIndex = (() => {
       }
     }
 
+    // 0: no color-related declaration, 1: some, 2: some, and it sets a CSS variable.
     function touches(style, pseudoRule) {
+      let r = 0;
       for (let i = 0; i < style.length; i++) {
         const p = style[i];
-        if (COLOR_PROP.test(p)) return true;
-        if (pseudoRule && p === 'content' && style.getPropertyValue('content').includes('url(')) return true;
+        if (p.startsWith('--')) return 2;
+        if (COLOR_PROP.test(p)) r = 1;
+        else if (pseudoRule && p === 'content' && style.getPropertyValue('content').includes('url(')) r = 1;
       }
-      return false;
+      return r;
     }
 
     function nested(sel, parent) {
@@ -202,13 +220,15 @@ var NFCssIndex = (() => {
         if (r.selectorText !== undefined) {
           const sel = parent ? nested(r.selectorText, parent) : r.selectorText;
           const isPseudo = PSEUDO_EL.test(sel);
-          if (r.style && touches(r.style, isPseudo)) for (const p of splitList(sel)) addSelector(p, isPseudo, out);
+          const t = r.style ? touches(r.style, isPseudo) : 0;
+          if (t) for (const p of splitList(sel)) addSelector(p, isPseudo, out, t === 2);
           if (r.cssRules?.length) walkRules(r.cssRules, sel, out);
           continue;
         }
         if (parent && r.style && !r.cssRules) { // declarations nested after child rules
           const isPseudo = PSEUDO_EL.test(parent);
-          if (touches(r.style, isPseudo)) for (const p of splitList(parent)) addSelector(p, isPseudo, out);
+          const t = touches(r.style, isPseudo);
+          if (t) for (const p of splitList(parent)) addSelector(p, isPseudo, out, t === 2);
           continue;
         }
         if (r.cssRules) walkRules(r.cssRules, parent, out); // @media, @supports, @layer, @container ...
@@ -312,7 +332,8 @@ var NFCssIndex = (() => {
         return true;
       },
       // Which other elements may a change of these classes recolor?
-      //   0 nothing, 1 the element (and its insides), |2 its ancestors (:has), |4 its siblings
+      //   0 nothing, 1 the element (and its insides), |2 its ancestors (:has), |4 its siblings,
+      //   |8 its descendants' own colors (not just through what they inherit)
       classChange(oldValue, el) {
         const before = new Set((oldValue || '').split(/\s+/).filter(Boolean));
         let r = 0;
@@ -320,12 +341,15 @@ var NFCssIndex = (() => {
           if (classes.has(c)) r |= 1;
           if (hasClasses.has(c)) r |= 2;
           if (sibClasses.has(c)) r |= 4;
+          if (ctxClasses.has(c)) r |= 8;
         };
         for (const c of el.classList) if (!before.delete(c)) check(c);
         for (const c of before) check(c);
         return r;
       },
       attrMatters(name) { return attrs.has(name); },
+      // Can a change of this attribute change the descendants' own colors?
+      attrCtx(name) { return ctxAttrs.has(name); },
       // How can this element's :hover/:focus/:active state recolor things?
       //   bits: 1 itself, 2 things inside it, 4 its siblings (and their insides)
       //   rest: for 2, selectors of the things inside (null: could be anything inside)

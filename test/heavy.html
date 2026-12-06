@@ -1,0 +1,215 @@
+<!doctype html>
+<!-- A Gmail-like heavy page for test/bench.mjs: a big DOM (thread list, side bar, toolbar),
+     a few thousand class rules in several stylesheets, hover rules that recolor whole rows,
+     shadow DOM widgets, and scripted "app activity" (see window.__nfBench below). Light
+     theme, so Nightfall has real work to do. Knobs (query string): rows=, rules=, shadow=. -->
+<html><head><meta charset="utf-8"><title>heavy</title>
+<style>
+  body{margin:0;font:14px/1.4 sans-serif;background:#f6f8fc;color:#1f1f1f}
+  .top{height:64px;background:#f6f8fc;display:flex;align-items:center;gap:12px;padding:0 16px}
+  .search{flex:1;max-width:720px;height:46px;border-radius:24px;background:#eaf1fb;border:1px solid transparent}
+  .search:focus-within{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+  .wrap{display:flex}
+  .nav{width:256px;flex:none}
+  .nav a{display:block;padding:4px 24px;border-radius:0 16px 16px 0;color:#202124;text-decoration:none}
+  .nav a:hover{background:#e8eaed}
+  .nav a.sel{background:#d3e3fd;font-weight:700}
+  .main{flex:1;background:#fff;border-radius:16px;margin-right:16px;overflow:auto;height:calc(100vh - 64px)}
+  .bar{height:48px;border-bottom:1px solid #e0e0e0;display:flex;align-items:center;gap:6px;padding:0 12px;position:sticky;top:0;background:#fff;z-index:1}
+  .btn{width:32px;height:32px;border-radius:50%;background:transparent;border:0;color:#444746}
+  .btn:hover{background:rgba(68,71,70,.08)}
+  table{border-collapse:collapse;width:100%;table-layout:fixed}
+  tr.zA{height:40px;border-bottom:1px solid #f1f3f4;cursor:pointer;background:#fff}
+  tr.zA.zE{background:#fff;font-weight:700}
+  tr.zA.yO{background:#f2f6fc}
+  tr.zA:hover{box-shadow:inset 1px 0 0 #dadce0,inset -1px 0 0 #dadce0,0 1px 2px 0 rgba(60,64,67,.3);z-index:2}
+  tr.zA:hover .xY .aqw{display:flex}
+  tr.zA.x7{background:#c2dbff}
+  td{padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .yX{color:#202124;width:180px}
+  .y2{color:#5f6368}
+  .xW{color:#5f6368;width:80px;text-align:right;font-size:12px}
+  .aqw{display:none;gap:4px}
+  .ar{display:inline-block;padding:0 6px;border-radius:4px;background:#ddd;color:#444;font-size:12px;margin-right:4px}
+  .ar.g{background:#ceead6;color:#0d652d}.ar.b{background:#d3e3fd;color:#041e49}.ar.r{background:#fad2cf;color:#8c1d18}
+  .chip{border:1px solid #c4c7c5;border-radius:8px;padding:2px 8px;color:#444746}
+  .chip::before{content:"";display:inline-block;width:10px;height:10px;margin-right:4px;background:#1a73e8;border-radius:50%}
+  .star{width:20px;height:20px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23444746' d='M12 17.3l6.2 3.7-1.6-7 5.4-4.7-7.1-.6L12 2 9.1 8.7 2 9.3l5.4 4.7-1.6 7z'/%3E%3C/svg%3E") center/20px no-repeat}
+  .compose{position:fixed;right:24px;bottom:0;width:500px;height:420px;background:#fff;border-radius:8px 8px 0 0;box-shadow:0 8px 10px 1px rgba(0,0,0,.14)}
+  .compose .hd{background:#f2f6fc;padding:10px 14px;border-radius:8px 8px 0 0}
+  .compose .ed{padding:12px;height:300px;outline:none;color:#222}
+  .tip{position:absolute;background:#3c4043;color:#fff;padding:4px 8px;border-radius:4px;font-size:12px}
+</style>
+<script>
+  // A few thousand Gmail-style obfuscated class rules, split over several sheets.
+  (() => {
+    const q = new URLSearchParams(location.search);
+    const N = +(q.get('rules') || 4000);
+    const cols = ['#fff', '#f1f3f4', '#e8eaed', '#dadce0', '#5f6368', '#202124', '#1a73e8', '#d93025', '#188038', '#fef7e0'];
+    for (let s = 0; s < 6; s++) {
+      let css = '';
+      for (let i = s; i < N; i += 6) {
+        const c = cols[i % cols.length], d = cols[(i * 7) % cols.length];
+        css += i % 5 === 0
+          ? `.c${i}:hover .k${i % 97}{background:${c};color:${d}}`
+          : i % 7 === 0 ? `.c${i}::after{content:"";border-color:${c}}`
+          : `.c${i}{background-color:${c};color:${d};border-color:${c}}`;
+        css += `.l${i}{padding:${i % 9}px;margin:${i % 3}px}`; // layout-only rule
+      }
+      const st = document.createElement('style');
+      st.textContent = css;
+      document.head.appendChild(st);
+    }
+  })();
+</script>
+</head><body>
+<div class="top"><div class="btn">≡</div><b>Mail</b><div class="search" tabindex="0"><input style="background:none;border:0;width:100%;height:100%;padding:0 16px" placeholder="Search mail"></div></div>
+<div class="wrap">
+  <div class="nav" id="nav"></div>
+  <div class="main" id="main">
+    <div class="bar"><button class="btn">☐</button><button class="btn">⟳</button><button class="btn">⋮</button><span style="margin-left:auto;color:#5f6368;font-size:12px" id="count"></span></div>
+    <table><tbody id="list"></tbody></table>
+  </div>
+</div>
+<div class="compose"><div class="hd">New Message</div><div class="ed" id="ed" contenteditable="true"></div></div>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const ROWS = +(q.get('rows') || 400);
+  const SHADOW = +(q.get('shadow') || 40);
+  const RULES = +(q.get('rules') || 4000);
+  const nav = document.getElementById('nav');
+  for (let i = 0; i < 40; i++) {
+    const a = document.createElement('a');
+    a.href = '#'; a.className = (i === 0 ? 'sel ' : '') + `c${(i * 13) % RULES} l${i}`;
+    a.innerHTML = `<span class="k${i % 97}">Label ${i}</span> <span class="y2">${(i * 37) % 900}</span>`;
+    nav.appendChild(a);
+  }
+  // Shadow DOM widgets (Gmail's chat / side panel are web components).
+  for (let i = 0; i < SHADOW; i++) {
+    const h = document.createElement('div');
+    const sr = h.attachShadow({ mode: 'open' });
+    sr.innerHTML = `<style>.w{background:#f8fafd;border:1px solid #e3e3e3;color:#333;padding:4px;margin:2px 8px;border-radius:8px}.w:hover{background:#e9eef6}.w b{color:#0b57d0}</style><div class="w"><b>Chat ${i}</b> <span>online</span></div>`;
+    nav.appendChild(h);
+  }
+  const list = document.getElementById('list');
+  let seq = 0;
+  function row() {
+    const i = seq++;
+    const tr = document.createElement('tr');
+    tr.className = `zA ${i % 3 ? 'yO' : 'zE'} c${(i * 7) % RULES} l${i % 500}`;
+    tr.setAttribute('jsaction', 'click:cOuCgd;mouseenter:tJHJj');
+    tr.innerHTML =
+      `<td style="width:28px"><div class="btn" role="checkbox" aria-checked="false"></div></td>` +
+      `<td style="width:28px"><div class="star"></div></td>` +
+      `<td class="yX"><span class="k${i % 97} c${(i * 11) % RULES}"><span>Sender ${i}</span></span> <span class="y2">${i % 9 || ''}</span></td>` +
+      `<td><div style="display:flex;gap:4px;overflow:hidden"><span class="ar ${'gbr'[i % 3]}">Label</span>` +
+      `<span class="bog"><span class="k${(i * 3) % 97}">Subject line number ${i} about something</span></span>` +
+      `<span class="y2"> - snippet text that goes on for a while, ${i} <span class="chip">file.pdf</span></span></div>` +
+      `<div class="aqw"><span class="btn">🗑</span><span class="btn">✉</span><span class="btn">⏰</span></div></td>` +
+      `<td class="xW"><span title="time">${(i % 12) + 1}:${String(i % 60).padStart(2, '0')} PM</span></td>`;
+    return tr;
+  }
+  for (let i = 0; i < ROWS; i++) list.appendChild(row());
+  document.getElementById('count').textContent = `1–${ROWS} of 12,345`;
+
+  // Scripted app activity, driven by test/bench.mjs. Each returns once it's done.
+  const raf = () => new Promise((r) => requestAnimationFrame(r));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  window.__nfBench = {
+    // Frame timing while `fn` runs: count, and total time over 50 ms per frame.
+    async measure(fn, ms) {
+      const frames = [];
+      let last = performance.now(), on = true;
+      (async () => { while (on) { await raf(); const t = performance.now(); frames.push(t - last); last = t; } })();
+      const t0 = performance.now();
+      await fn();
+      while (performance.now() - t0 < ms) await sleep(20);
+      on = false;
+      await raf();
+      frames.sort((a, b) => a - b);
+      const long = frames.filter((f) => f > 50);
+      return { frames: frames.length, p50: +frames[frames.length >> 1].toFixed(1),
+        p95: +frames[Math.floor(frames.length * 0.95)].toFixed(1), max: +frames[frames.length - 1].toFixed(1),
+        longMs: Math.round(long.reduce((a, b) => a + b - 16.7, 0)) };
+    },
+    // New mail arriving, rows marked read/selected, timestamps ticking, hover toolbar
+    // classes toggling: ~25 changes per frame, like an app redrawing.
+    async storm(ms = 3000) {
+      const t0 = performance.now();
+      let k = 0;
+      while (performance.now() - t0 < ms) {
+        const rows = list.children;
+        for (let j = 0; j < 20; j++) {
+          const r = rows[(k * 31 + j * 17) % rows.length];
+          r.classList.toggle(j % 2 ? 'yO' : 'x7');
+          r.lastElementChild.firstElementChild.textContent = `${k % 12 + 1}:${String((k + j) % 60).padStart(2, '0')} PM`;
+        }
+        if (k % 5 === 0) { list.prepend(row()); list.lastElementChild.remove(); }
+        if (k % 30 === 0) { // a script-made style, as Gmail does on navigation
+          const st = document.createElement('style');
+          st.textContent = `.dyn${k}{background:#f1f3f4;color:#202124}`;
+          document.head.appendChild(st);
+        }
+        k++;
+        await raf();
+      }
+      return k;
+    },
+    // A virtual list: scrolling replaces the rows' contents (Gmail reuses row elements).
+    async scroll(ms = 3000) {
+      const main = document.getElementById('main');
+      const t0 = performance.now();
+      let k = 0;
+      while (performance.now() - t0 < ms) {
+        main.scrollTop = (k * 120) % (main.scrollHeight - main.clientHeight);
+        const rows = list.children;
+        for (let j = 0; j < 8; j++) rows[(k * 8 + j) % rows.length].replaceWith(row());
+        k++;
+        await raf();
+      }
+      return k;
+    },
+    // Typing in the compose box: one character per frame, each its own text node change.
+    async type(n = 120) {
+      const ed = document.getElementById('ed');
+      const lat = [];
+      for (let i = 0; i < n; i++) {
+        const t = performance.now();
+        if (i % 40 === 39) ed.appendChild(document.createElement('div'));
+        (ed.lastElementChild || ed).append(i % 7 ? 'a' : ' ');
+        ed.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        await raf();
+        lat.push(performance.now() - t);
+      }
+      lat.sort((a, b) => a - b);
+      return { p50: +lat[lat.length >> 1].toFixed(1), p95: +lat[Math.floor(lat.length * 0.95)].toFixed(1) };
+    },
+    // A big stylesheet arrives (Gmail loads one per view): 600 rules, some recoloring
+    // elements already on the page.
+    async sheet() {
+      const t = performance.now();
+      let css = '';
+      for (let i = 0; i < 600; i++) css += `.c${(i * 17) % RULES} .k${i % 97}${i % 2 ? ':hover' : ''}{color:#3c4043;background:#f8f9fa}.n${i}{border:1px solid #dadce0}`;
+      const st = document.createElement('style');
+      st.textContent = css;
+      document.head.appendChild(st);
+      await raf(); await raf();
+      return +(performance.now() - t).toFixed(1);
+    },
+    // Open a conversation: swap the whole list area for a big message view.
+    async open() {
+      const main = document.getElementById('main');
+      const t = performance.now();
+      const view = document.createElement('div');
+      let h = '<div class="bar"><button class="btn">←</button></div>';
+      for (let i = 0; i < 30; i++) h += `<div style="padding:16px 24px;border-bottom:1px solid #e0e0e0"><b class="k${i}">Person ${i}</b><div class="c${i * 5} y2">${'Lorem ipsum dolor sit amet. '.repeat(20)}</div><table style="background:#fafafa;border:1px solid #ddd">${'<tr><td>cell</td><td>cell</td></tr>'.repeat(10)}</table></div>`;
+      view.innerHTML = h;
+      main.replaceChildren(view);
+      await raf(); await raf();
+      return +(performance.now() - t).toFixed(1);
+    },
+  };
+})();
+</script>
+</body></html>

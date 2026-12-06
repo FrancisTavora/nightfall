@@ -19,7 +19,10 @@ No package.json and no dependencies to install; tests need Node and Firefox (and
 the Chrome ones).
 
 ```bash
-node test/hover-test.mjs; node test/settings-test.mjs; node test/frames-test.mjs; node test/css-change-test.mjs
+node test/hover-test.mjs; node test/settings-test.mjs; node test/frames-test.mjs; node test/css-change-test.mjs; node test/native-dark-test.mjs
+node test/contrast-audit.mjs                  # text contrast/light backgrounds after heavy.html activity
+node test/bench.mjs both --runs=3             # speed on a Gmail-sized page (heavy.html), on vs off
+node test/profile.mjs storm                   # Chromium CPU profile of one bench phase
 node test/firefox-run.mjs <url> out.png       # screenshot a page with the extension (--off to compare)
 ./build-chrome.sh                             # dist/chrome/ + dist/nightfall-chrome-<version>.zip (needs rsvg-convert, zip)
 node test/chrome-smoke.mjs                    # Chromium checks, after build-chrome.sh
@@ -33,3 +36,8 @@ npx web-ext lint --ignore-files 'test/**'
   page-world copies of the color helpers get their own file names there.
 - `release.sh` reads AMO keys from `~/.config/nightfall/amo.env` (outside the repo). Never commit
   keys; `dist/`, `*.xpi` and `.amo-upload-uuid` are git-ignored.
+- Speed: most cost is forced style recalculation. When only an ancestor's backdrop changed,
+  `derive()` recolors descendants from their stored snapshot (no attribute strip, no style
+  read); `cssindex.js` `ctxClasses`/`ctxAttrs` mark classes/attributes whose change can
+  restyle descendants, which forces real re-reads. Read computed styles by property name
+  (`cs.color`), never by dynamic key (`cs[k]`): much slower in Chromium.

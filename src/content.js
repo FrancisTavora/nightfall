@@ -45,7 +45,7 @@
   const SIDES = ['top', 'right', 'bottom', 'left'];
 
   // Time spent, for test/perf.mjs (the page asks with a 'nightfall-stats' event).
-  const STATS = { run: 0, sync: 0, items: 0, batches: 0, repass: 0, rescan: 0, rescanChanged: 0, targets: 0 };
+  const STATS = { run: 0, sync: 0, items: 0, batches: 0, repass: 0, rescan: 0, rescanChanged: 0, targets: 0, derived: 0, underived: 0 };
   DOC.addEventListener('nightfall-stats', () => {
     const r = {};
     for (const k in STATS) r[k] = Math.round(STATS[k]);
@@ -320,40 +320,82 @@
     return { decl, bg, ob, k: keyOf(bgS, colS, bc, sh, bi) };
   }
 
+  // A copy of the computed values colorsFor() reads, with the same interface. Kept per
+  // element so that, when only what is behind an element changed (its row got a hover or
+  // selected color), its colors can be worked out again without touching the page: no
+  // attribute changes, no style recalculation (see derive()).
+  // Only what colorsFor() can read: which values it reads depends on the element's own
+  // values (border and outline style), never on the backdrop, so a snapshot read the
+  // same way is complete. Written out property by property: a computed style read by a
+  // dynamic key (cs[k]) is much slower than by name.
+  function snap(cs) {
+    const s = {
+      backgroundColor: cs.backgroundColor, backgroundImage: cs.backgroundImage,
+      maskImage: cs.maskImage, boxShadow: cs.boxShadow, color: cs.color,
+      borderStyle: cs.borderStyle, borderColor: '', outlineStyle: cs.outlineStyle,
+      outlineWidth: '0px', outlineColor: '', p: null, getPropertyValue: snapGet,
+    };
+    const p = { '-webkit-text-fill-color': cs.getPropertyValue('-webkit-text-fill-color') };
+    if (s.borderStyle !== 'none') {
+      s.borderColor = cs.borderColor;
+      for (const side of SIDES) {
+        const st = cs.getPropertyValue(`border-${side}-style`);
+        p[`border-${side}-style`] = st;
+        if (st === 'none') continue;
+        const w = cs.getPropertyValue(`border-${side}-width`);
+        p[`border-${side}-width`] = w;
+        if (parseFloat(w) !== 0) p[`border-${side}-color`] = cs.getPropertyValue(`border-${side}-color`);
+      }
+    }
+    if (s.outlineStyle !== 'none') { s.outlineWidth = cs.outlineWidth; s.outlineColor = cs.outlineColor; }
+    s.p = p;
+    return s;
+  }
+  function snapGet(n) { return this.p[n] ?? ''; }
+  // What an element passes down by inheritance that its descendants' colors depend on.
+  const inheritKey = (s) => s.color + '|' + s.p['-webkit-text-fill-color'];
+
   function analyze(el) {
     const isSvg = el.namespaceURI === SVG_NS;
-    const parent = infoOf(parentOf(el));
+    const pEl = parentOf(el);
+    const parent = infoOf(pEl);
     const isRoot = IS_TOP && el === DOC.documentElement;
     const cs = getComputedStyle(el);
     let res;
 
     const tag = el.tagName;
     let inv; // true/false: set/clear the invert filter; undefined: leave as is
+    // Plain HTML elements keep a snapshot of their own colors (see derive()).
+    const s = !isSvg && !isRoot && tag !== 'IMG' && tag !== 'CANVAS' ? snap(cs) : null;
     if (isSvg && tag !== 'svg') {
       res = { decl: [], bg: parent.bg, ob: parent.ob };
       if (SVG_SHAPES.has(tag)) analyzeSvgShape(el, cs, parent, res.decl);
       else if (tag === 'image') inv = pictureInv(el, el.href?.baseVal || el.getAttribute('href'));
     } else {
-      res = colorsFor(cs, parent, isRoot, true);
+      res = colorsFor(s || cs, parent, isRoot, true);
       if (tag === 'IMG') inv = pictureInv(el, el.currentSrc || el.src);
     }
     // Shops blend product photos into a light-gray tile (`mix-blend-mode: multiply`, Amazon);
     // on the now-dark tile that turns the photo black. Show it as it is instead.
+    let blend = false;
     if (!isSvg) {
       const mb = cs.mixBlendMode;
-      if (mb === 'multiply' || mb === 'darken' || mb === 'color-burn') res.decl.push('mix-blend-mode:normal');
+      if (mb === 'multiply' || mb === 'darken' || mb === 'color-burn') { res.decl.push('mix-blend-mode:normal'); blend = true; }
     }
     // k: the page's own colors, to tell whether a re-read element really changed.
-    INFO.set(el, { bg: res.bg, ob: res.ob, d: res.decl.join(';'), k: res.k ?? 0 });
+    const info = { bg: res.bg, ob: res.ob, d: res.decl.join(';'), k: res.k ?? 0 };
+    INFO.set(el, info);
 
     let before = null, after = null;
     if (!isSvg && tag !== 'IMG') {
       const urls = [];
       // Reading pseudo-element styles is the most expensive part; skip it when no rule on
       // the page can give this element a colored or image ::before/::after.
+      let ps = null;
       if (!pseudoKnown || IDX.hasPseudo(el)) {
-        before = pseudo(el, '::before', res, urls);
-        after = pseudo(el, '::after', res, urls);
+        ps = [];
+        before = pseudo(el, '::before', res, urls, ps);
+        after = pseudo(el, '::after', res, urls, ps);
       }
       // Icon drawn as a background / generated image (toolbar sprites): dark icons
       // would disappear on the dark page.
@@ -366,9 +408,41 @@
         const dim = wallDim(u, el);
         if (dim) res.decl.push(`background-image:linear-gradient(rgba(0,0,0,${dim}),rgba(0,0,0,${dim})),${cs.backgroundImage}`);
       }
+      // Pictures need a real look (and maybe a fetch); everything else can be derived.
+      if (s && !u && !urls.length) {
+        info.s = s;
+        info.ps = ps;          // [before, after] snapshots (null: none), or null: not colored
+        info.blend = blend;
+        const pi = pEl && INFO.get(pEl);
+        info.pk = pi?.s ? inheritKey(pi.s) : null;
+      }
     }
     if (tag === 'CANVAS') queueCanvas(el);
     return { el, e: res.decl.join(';'), b: before, a: after, bg: res.bg, inv };
+  }
+
+  // Colors for an element whose own styles are known not to have changed, from its
+  // snapshot: only its backdrop (or what it inherits) may differ. null: needs a real read.
+  function derive(el) {
+    const old = INFO.get(el);
+    if (!old?.s || old.pk === null) return null;
+    const pEl = parentOf(el);
+    const pi = pEl && INFO.get(pEl);
+    if (!pi?.s || inheritKey(pi.s) !== old.pk) return null; // inherited color changed
+    const res = colorsFor(old.s, pi, false, true);
+    if (old.blend) res.decl.push('mix-blend-mode:normal');
+    const info = { bg: res.bg, ob: res.ob, d: res.decl.join(';'), k: old.k, s: old.s, ps: old.ps, blend: old.blend, pk: old.pk };
+    INFO.set(el, info);
+    let before = null, after = null;
+    if (old.ps) {
+      if (old.ps[0]) { const r = colorsFor(old.ps[0], res, false, false); before = r.decl.length ? r.decl.join(';') : null; }
+      if (old.ps[1]) { const r = colorsFor(old.ps[1], res, false, false); after = r.decl.length ? r.decl.join(';') : null; }
+    } else {
+      // Pseudo-elements weren't read (no rule colors them): keep what they have.
+      before = el.getAttribute('data-nf-b') !== null ? undefined : null;
+      after = el.getAttribute('data-nf-a') !== null ? undefined : null;
+    }
+    return { el, e: info.d, b: before, a: after, bg: res.bg, inv: undefined };
   }
 
   // A number summing up the page's own colors for an element (to spot changes cheaply).
@@ -384,13 +458,15 @@
     return h;
   }
 
-  function pseudo(el, which, info, urls) {
+  function pseudo(el, which, info, urls, snaps) {
     const ps = getComputedStyle(el, which);
     const content = ps.content;
-    if (!content || content === 'none' || content === 'normal') return null;
+    if (!content || content === 'none' || content === 'normal') { snaps.push(null); return null; }
     const u = cssUrl(content) || cssUrl(ps.backgroundImage);
     if (u) urls.push(u);
-    const r = colorsFor(ps, info, false, false);
+    const s = snap(ps);
+    snaps.push(s);
+    const r = colorsFor(s, info, false, false);
     return r.decl.length ? r.decl.join(';') : null;
   }
 
@@ -883,9 +959,12 @@
 
   // solo: re-read only this element even if it changed (the caller already found every
   // element that changed).
-  function enqueue(el, deep, skipSelf = false, m = false, at = seq, solo = false) {
+  // dd: the descendants' own colors are known not to have changed (only the element's),
+  // so they may be derived from their snapshots instead of re-read. For a single-element
+  // task (deep false) it means: derive this element.
+  function enqueue(el, deep, skipSelf = false, m = false, at = seq, solo = false, dd = false) {
     if (SKIP.has(el.tagName) || el.classList?.contains('nightfall-style')) return;
-    tasks.push({ el, deep, skipSelf, m, at, solo, gen: null });
+    tasks.push({ el, deep, skipSelf, m, at, solo, dd, gen: null });
     schedule();
   }
 
@@ -905,7 +984,10 @@
       if (!t.gen && coveredSince(t)) { head++; continue; }
       if (!t.deep) {
         head++;
-        if (t.el.isConnected && !seen.has(t.el)) { seen.add(t.el); out.push({ el: t.el, shallow: !t.solo, m: t.m }); }
+        if (t.el.isConnected && !seen.has(t.el)) {
+          seen.add(t.el);
+          out.push(t.dd && t.solo ? { el: t.el, shallow: false, m: t.m, d: true } : { el: t.el, shallow: !t.solo, m: t.m, dd: t.dd });
+        }
         continue;
       }
       if (!t.el.isConnected) { head++; continue; }
@@ -913,7 +995,10 @@
       let r = null;
       while (out.length < max && !(r = t.gen.next()).done) {
         if ((doneAt.get(r.value) ?? -1) > t.at) continue; // read since this task was queued
-        if (!seen.has(r.value)) { seen.add(r.value); out.push({ el: r.value, shallow: false, m: t.m }); }
+        if (!seen.has(r.value)) {
+          seen.add(r.value);
+          out.push({ el: r.value, shallow: false, m: t.m, d: t.dd && r.value !== t.el });
+        }
       }
       if (!r || r.done) head++;
     }
@@ -945,6 +1030,8 @@
     for (const it of items) {
       const el = it.el;
       doneAt.set(el, stamp);
+      // Derivable: nothing to strip or read, its snapshot stands in for the page's colors.
+      if (it.d) { if (INFO.get(el)?.s) continue; it.d = false; }
       const styled = el.hasAttribute('data-nf') || el.hasAttribute('data-nf-b') || el.hasAttribute('data-nf-a');
       if (styled || it.shallow) it.prev = INFO.get(el);
       if (styled || it.m) {
@@ -958,9 +1045,19 @@
       }
       INFO.delete(el);
     }
-    // 2. Read.
+    // 2. Read (or derive). Parents come before their insides, so a derived element sees
+    //    its parent's fresh result.
     const results = [];
+    let redo = null, bad = null;
     for (const it of items) {
+      if (it.d) {
+        STATS.derived++;
+        // (Inside an element that couldn't be derived, what it inherits may differ too.)
+        const r = bad?.has(parentOf(it.el)) ? null : derive(it.el);
+        if (!r) { (redo ||= []).push({ el: it.el, shallow: false, m: true }); (bad ||= new Set()).add(it.el); }
+        results.push(r);
+        continue;
+      }
       try { results.push(analyze(it.el)); } catch { results.push(null); }
     }
     // 3. Write.
@@ -968,8 +1065,8 @@
       const r = results[i];
       if (!r) continue;
       setTok(r.el, 'data-nf', r.e ? token('e', r.e) : null);
-      setTok(r.el, 'data-nf-b', r.b ? token('b', r.b) : null);
-      setTok(r.el, 'data-nf-a', r.a ? token('a', r.a) : null);
+      if (r.b !== undefined) setTok(r.el, 'data-nf-b', r.b ? token('b', r.b) : null);
+      if (r.a !== undefined) setTok(r.el, 'data-nf-a', r.a ? token('a', r.a) : null);
       if (r.inv !== undefined) setTok(r.el, 'data-nf-inv', r.inv ? '' : null);
       const it = items[i];
       if (it.shallow) {
@@ -978,7 +1075,7 @@
         const prev = it.prev;
         const now = INFO.get(r.el);
         if (prev?.k !== undefined && (prev.k !== now.k || prev.d !== now.d || !C.same(prev.bg, now.bg))) {
-          enqueue(r.el, true, true, true);
+          enqueue(r.el, true, true, true, seq, false, !!it.dd && !!now.s && prev.s && inheritKey(prev.s) === inheritKey(now.s));
         }
       }
     }
@@ -990,6 +1087,9 @@
       for (const el of stripped) void getComputedStyle(el).backgroundColor;
       for (const el of stripped) el.removeAttribute('data-nf-m');
     }
+    // What it inherits changed after all: read those for real (their insides then see
+    // a changed parent and are read too).
+    if (redo) { STATS.underived += redo.length; processBatch(redo); }
   }
 
   function setTok(el, attr, id) {
@@ -1034,23 +1134,42 @@
 
   function reprocessNowInner(els, later) {
     const items = [];
-    const seen = new Set();
+    const seen = new Map(); // element → its item
+    // Derived elements cost a small fraction of a real read, so whole subtrees fit.
     let budget = SYNC_SUBTREE * 2;
     for (const x of els) {
       const el = x?.el ?? x;
-      if (!el || el.nodeType !== 1 || !el.isConnected || SKIP.has(el.tagName) || seen.has(el)) continue;
+      if (!el || el.nodeType !== 1 || !el.isConnected || SKIP.has(el.tagName)) continue;
+      const dd = !!x.dd;
+      if (seen.has(el) && (dd || x.shallow)) {
+        // Asked for twice (say, once by itself and once inside a re-read ancestor): it is
+        // asked for itself, so it gets a real read rather than a derived one.
+        seen.get(el).d = false;
+        continue;
+      }
       if (x.shallow) {
-        seen.add(el);
-        items.push({ el, shallow: true, m: true });
+        const it = { el, shallow: true, m: true, dd };
+        seen.set(el, it);
+        items.push(it);
         continue;
       }
       const size = el.getElementsByTagName('*').length;
-      if (size <= SYNC_SUBTREE && size <= budget) {
-        budget -= size;
-        for (const d of walk(el, true)) if (!seen.has(d)) { seen.add(d); items.push({ el: d, shallow: false, m: true }); }
+      const cost = dd ? 1 + (size >> 4) : size;
+      if ((dd ? size <= SYNC_SUBTREE * 8 : size <= SYNC_SUBTREE) && cost <= budget) {
+        budget -= cost;
+        for (const d of walk(el, true)) {
+          if (seen.has(d)) {
+            if (!dd) { const it = seen.get(d); if (it.d) it.d = false; }
+            continue;
+          }
+          const it = { el: d, shallow: false, m: true, d: dd && d !== el };
+          seen.set(d, it);
+          items.push(it);
+        }
       } else {
-        seen.add(el);
-        items.push({ el, shallow: true, m: true });
+        const it = { el, shallow: true, m: true, dd };
+        seen.set(el, it);
+        items.push(it);
         if (later) scheduleRepass(el);
       }
     }
@@ -1058,9 +1177,11 @@
     items.sort((a, b) => (a.el.compareDocumentPosition(b.el) & 2 ? 1 : -1)); // parents first
     // Only what fits in a frame is done right away; the rest goes to the queue.
     const now = batchSize(16);
-    if (items.length > now) {
-      for (const it of items.slice(now)) enqueue(it.el, false, false, true, seq, !it.shallow);
-      items.length = now;
+    let real = 0, cut = items.length;
+    for (let i = 0; i < items.length; i++) if (!items[i].d && ++real > now) { cut = i; break; }
+    if (cut < items.length) {
+      for (const it of items.slice(cut)) enqueue(it.el, false, false, true, seq, !it.shallow, it.d || (it.shallow && it.dd));
+      items.length = cut;
       if (!timer) schedule();
     }
     timedBatch(items);
@@ -1271,8 +1392,11 @@
       const el = m.target;
       const name = m.attributeName;
       if (name === 'style') {
-        if (colorPart(el.getAttribute('style')) === colorPart(m.oldValue)) continue;
-        changed.add(el);
+        const now = colorPart(el.getAttribute('style')), was = colorPart(m.oldValue);
+        if (now === was) continue;
+        // A variable set inline reaches everything inside; other colors only the element
+        // (and what it passes down by inheritance, which derive() checks).
+        changed.add(pseudoKnown && !now.includes('--') && !was.includes('--') ? { el, dd: true } : el);
         continue;
       }
       if (name === 'src' || name === 'srcset' || name === 'href') {
@@ -1286,7 +1410,9 @@
           if (!bits) continue;
           if (bits & 2) for (let a = parentOf(el), i = 0; a && a.nodeType === 1 && i < 12; a = parentOf(a), i++) changed.add({ el: a, shallow: true });
           if (bits & 4) for (let sib = el.nextElementSibling, i = 0; sib && i < 30; sib = sib.nextElementSibling, i++) changed.add(sib);
+          if (!(bits & 8)) { changed.add({ el, dd: true }); continue; }
         } else if (!IDX.attrMatters(name)) continue;
+        else if (!IDX.attrCtx(name)) { changed.add({ el, dd: true }); continue; }
       }
       changed.add(el);
     }
@@ -1322,7 +1448,9 @@
       for (const el of chain) if (el.getElementsByTagName('*').length <= 1500) out.push(el);
       return out;
     }
-    const small = (el) => (el.getElementsByTagName('*').length <= 40 ? el : { el, shallow: true });
+    // The element is re-read; its insides only had their backdrop change (the rules that
+    // reach inside are looked up separately), so they are derived (see derive()).
+    const small = (el) => ({ el, dd: true });
     for (const el of chain) {
       const { bits, rest, sibs, far } = IDX.dynInfo(el);
       if (!bits) continue;
@@ -1396,43 +1524,55 @@
   function detectNativeDark() {
     const sheets = [...styleEls.keys()].map((s) => s.sheet).filter(Boolean);
     sheets.forEach((s) => { s.disabled = true; });
-    let dark = false;
+    let dark = false, canvas = WHITE, htmlBg = '', bodyBg = '';
     try {
       const html = getComputedStyle(DOC.documentElement);
       const scheme = html.colorScheme;
       const darkCanvas = scheme.trim() === 'dark' ||
         (scheme.includes('dark') && matchMedia('(prefers-color-scheme: dark)').matches);
-      const canvas = darkCanvas ? { r: 18, g: 18, b: 18, a: 1 } : WHITE;
+      if (darkCanvas) canvas = { r: 18, g: 18, b: 18, a: 1 };
       let bg = canvas;
-      const hb = C.parse(html.backgroundColor);
+      htmlBg = html.backgroundColor;
+      const hb = C.parse(htmlBg);
       if (hb && hb.a > 0) bg = C.blend(hb, bg);
       let col = C.parse(html.color);
       if (DOC.body) {
         const bs = getComputedStyle(DOC.body);
-        const bb = C.parse(bs.backgroundColor);
+        bodyBg = bs.backgroundColor;
+        const bb = C.parse(bodyBg);
         if (bb && bb.a > 0) bg = C.blend(bb, bg);
         col = C.parse(bs.color);
       }
       dark = C.lum(bg) < 0.1 && (!col || C.lum(col) > 0.35);
-      // Apps that paint their dark background on an inner element (YouTube's dark theme:
-      // <ytd-app>, not <html>/<body>): look at what is actually shown around the edges.
-      if (!dark && DOC.body && innerWidth > 200 && innerHeight > 200) {
-        const pts = [[0.04, 0.5], [0.96, 0.5], [0.5, 0.97], [0.04, 0.95], [0.96, 0.95], [0.5, 0.03]];
-        let seen = 0, darkN = 0;
-        for (const [fx, fy] of pts) {
-          for (const el of DOC.elementsFromPoint(innerWidth * fx, innerHeight * fy)) {
-            if (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|svg|image)$/.test(el.tagName)) break;
-            const c = C.parse(getComputedStyle(el).backgroundColor);
-            if (!c || c.a < 0.5) continue;
-            seen++;
-            if (C.lum(C.blend(c, canvas)) < 0.1) darkN++;
-            break;
-          }
-        }
-        dark = seen >= 4 && darkN >= seen - 1;
-      }
     } finally {
       sheets.forEach((s) => { s.disabled = false; });
+    }
+    // Apps that paint their dark background on an inner element (YouTube's dark theme:
+    // <ytd-app>, not <html>/<body>): look at what is actually shown around the edges.
+    // With our colors on: they don't move anything, and switching them off for this
+    // would restyle and lay out the whole page twice. The page's own background of an
+    // element we colored is in its snapshot.
+    if (!dark && DOC.body && innerWidth > 200 && innerHeight > 200) {
+      const pts = [[0.04, 0.5], [0.96, 0.5], [0.5, 0.97], [0.04, 0.95], [0.96, 0.95], [0.5, 0.03]];
+      let seen = 0, darkN = 0;
+      for (const [fx, fy] of pts) {
+        for (const el of DOC.elementsFromPoint(innerWidth * fx, innerHeight * fy)) {
+          if (/^(IMG|VIDEO|CANVAS|PICTURE|IFRAME|svg|image)$/.test(el.tagName)) break;
+          const info = INFO.get(el);
+          let own;
+          if (el === DOC.documentElement) own = htmlBg;
+          else if (el === DOC.body) own = bodyBg;
+          else if (info?.s) own = info.s.backgroundColor;
+          else if (info?.k !== undefined && el.hasAttribute('data-nf')) break; // colored by us, own color unknown
+          else own = getComputedStyle(el).backgroundColor;
+          const c = C.parse(own);
+          if (!c || c.a < 0.5) continue;
+          seen++;
+          if (C.lum(C.blend(c, canvas)) < 0.1) darkN++;
+          break;
+        }
+      }
+      dark = seen >= 4 && darkN >= seen - 1;
     }
     return dark;
   }

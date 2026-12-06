@@ -9,12 +9,12 @@
     storage: { local: { get: async (d) => ({ ...d }), set: async () => {} }, onChanged: { addListener() {} } },
     runtime: { sendMessage: async () => ({ host: location.hostname }), onMessage: { addListener() {} } },
   };
-  for (const f of ['../src/color.js', '../src/palette.js', '../src/canvas-main.js', '../src/content.js']) {
+  for (const f of ['../src/color.js', '../src/palette.js', '../src/canvas-main.js', '../src/cssindex.js', '../src/content.js']) {
     const x = new XMLHttpRequest();
     x.open('GET', f, false);
     x.send();
     const src = x.responseText.replace('/^docs\\.google\\.com$/', '/./');
-    (0, eval)(src + (f.includes('color') ? '\nwindow.NFColor = NFColor;' : f.includes('palette') ? '\nwindow.NFPalette = NFPalette;' : ''));
+    (0, eval)(src + (f.includes('color') ? '\nwindow.NFColor = NFColor;' : f.includes('palette') ? '\nwindow.NFPalette = NFPalette;' : f.includes('cssindex') ? '\nwindow.NFCssIndex = NFCssIndex;' : ''));
   }
 </script>
 <style>

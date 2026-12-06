@@ -172,5 +172,14 @@ Settings apply instantly, without colors fading through.
 
 - `test/fixture.html`: test page with the tricky cases (serve the folder, e.g.
   `python3 -m http.server`, and open `/test/fixture.html`; it stubs the extension API).
+- Tests (Node + Firefox, no dependencies): `node test/hover-test.mjs`, `settings-test.mjs`,
+  `frames-test.mjs`, `css-change-test.mjs`, `native-dark-test.mjs`; after `./build-chrome.sh`,
+  `node test/chrome-smoke.mjs`.
+- Speed: `node test/bench.mjs [ff|cr|both] [--runs=3]` runs a Gmail-sized page
+  (`test/heavy.html`) through load, app activity, scrolling, hovering, typing, a new
+  stylesheet and opening a conversation, with and without Nightfall;
+  `node test/profile.mjs [load|storm|scroll|hover]` shows where the time goes (Chromium).
+- `node test/contrast-audit.mjs [page]`: text below the contrast target or left on a light
+  background, after the page has been busy.
 - `npx web-ext lint --ignore-files 'test/**'`
 - `npx web-ext build --ignore-files 'test/**'`
