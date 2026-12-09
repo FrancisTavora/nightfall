@@ -14,7 +14,6 @@ let cfg = { ...DEFAULTS };
 let host = '';
 let tabId = null;
 let status = null;
-let changedHere = false;
 
 const entry = () => cfg.sites[host] || {};
 
@@ -26,7 +25,6 @@ function setEntry(e) {
 }
 
 function save(patch) {
-  changedHere = true;
   Object.assign(cfg, patch);
   api.storage.local.set(patch);
   render();
@@ -207,8 +205,6 @@ async function refreshStatus() {
   else if (status.nativeDark) t = 'Already dark, so left alone. Press On to darken it anyway.';
   else if (cfg.scope === 'listed' && !siteOn()) t = 'Not on your list. Press On to darken this site.';
   else t = 'Left as it is.';
-  // Docs/Sheets/Slides paint their pages once; changes show after a reload.
-  if (status.canvasApp && changedHere) t += ' Reload to update the document area.';
   el.textContent = t;
   render();
 }

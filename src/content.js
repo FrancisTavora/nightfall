@@ -1930,7 +1930,7 @@
     api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg?.type === 'status') {
         sendResponse({ host, mode, siteMode: siteMode(), nativeDark, scheduledOff: cfg.enabled && !autoActive(),
-          rules: rules.length, canvasApp: canvasHooked });
+          rules: rules.length });
       }
     });
   }
