@@ -64,6 +64,23 @@ try {
     return String(n);
   })()`);
   ok('resized canvas: repainted once per toggle', Number(draws) === 1, draws);
+  // A see-through wash over the whole canvas is not a clear: what is under it stays.
+  const under = await ff.eval(`(async () => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 50;
+    document.body.append(cv);
+    const c = cv.getContext('2d');
+    c.fillStyle = '#ff0000';
+    c.fillRect(0, 0, 20, 20);
+    c.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    c.fillRect(0, 0, 50, 50);
+    ${toggle}
+    await new Promise((r) => setTimeout(r, 100));
+    const px = [...c.getImageData(5, 5, 1, 1).data];
+    await back();
+    return px.join();
+  })()`);
+  ok('see-through wash keeps what is under it', Number(under.split(',')[0]) > 100, under);
 } finally {
   if (ff.logs.length) console.log(ff.logs.slice(0, 5).join('\n'));
   await ff.close();

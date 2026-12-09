@@ -151,8 +151,11 @@
           else if (name === 'restore') depth.set(cv, Math.max(0, (depth.get(cv) || 0) - 1));
           else if (name === 'reset') depth.set(cv, 0);
           let log = logs.get(cv);
+          // A fill hides what is under it only when it is opaque: the canvas reports
+          // opaque colors as #rrggbb and see-through ones as rgba(...) (gradients: objects).
           const full = (name === 'clearRect' || (name === 'fillRect' && this.globalAlpha === 1 &&
-            this.globalCompositeOperation === 'source-over')) && covers(this, ...args);
+            this.globalCompositeOperation === 'source-over' && String(this.fillStyle)[0] === '#')) &&
+            covers(this, ...args);
           if (full || name === 'reset' || log === undefined) log = startLog(this);
           if (log) {
             if (log.length > MAX_LOG) logs.set(cv, null); // too busy to keep: wait for a clear
