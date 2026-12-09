@@ -40,6 +40,30 @@ try {
   await sleep(300);
   const dk = await px();
   ok('new darkness repaints the page', lum(dk.page) < lum(on.page), `${on.page} → ${dk.page}`);
+  // Toggle off and on again; resolves after the repaint.
+  const toggle = `const root = document.documentElement, v = root.getAttribute('data-nf-canvas');
+    root.removeAttribute('data-nf-canvas');
+    const back = () => new Promise((res) => setTimeout(() => { root.setAttribute('data-nf-canvas', v); res(); }, 100));`;
+  // A canvas resized several times (Docs does it on scroll and zoom) is repainted once.
+  const draws = await ff.eval(`(async () => {
+    const cv = document.createElement('canvas');
+    document.body.append(cv);
+    for (let i = 0; i < 5; i++) {
+      cv.width = 100 + i;
+      const c = cv.getContext('2d');
+      c.fillStyle = '#000000';
+      c.fillText('x', 10, 10);
+    }
+    const P = CanvasRenderingContext2D.prototype, inner = P.fillText;
+    let n = 0;
+    P.fillText = function (...a) { if (this.canvas === cv) n++; return inner.apply(this, a); };
+    ${toggle}
+    await new Promise((r) => setTimeout(r, 100));
+    P.fillText = inner;
+    await back();
+    return String(n);
+  })()`);
+  ok('resized canvas: repainted once per toggle', Number(draws) === 1, draws);
 } finally {
   if (ff.logs.length) console.log(ff.logs.slice(0, 5).join('\n'));
   await ff.close();

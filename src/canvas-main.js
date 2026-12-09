@@ -106,6 +106,7 @@
   const MAX_LOG = 150000;
   const logs = new WeakMap();   // canvas → [[name, args] | [0, prop, value] | [1, matrix]]
   const canvases = new Set();   // WeakRefs of canvases with a log
+  const refs = new WeakMap();   // canvas → its one WeakRef in `canvases`
   const depth = new WeakMap();  // canvas → save() nesting
   let recording = true;
   const props = [];             // [name, original descriptor] of every settable state property
@@ -124,7 +125,7 @@
     for (const [name, d] of props) log.push([0, name, d.get.call(ctx)]);
     log.push(['setLineDash', [ctx.getLineDash()]]);
     for (let i = depth.get(cv) || 0; i > 0; i--) log.push(['save', []]);
-    if (!logs.has(cv)) canvases.add(new WeakRef(cv));
+    if (!refs.has(cv)) { const r = new WeakRef(cv); refs.set(cv, r); canvases.add(r); }
     logs.set(cv, log);
     return log;
   }
@@ -209,7 +210,7 @@
       const list = [];
       for (const ref of canvases) {
         const cv = ref.deref();
-        if (!cv || !logs.has(cv)) { canvases.delete(ref); continue; }
+        if (!cv || !logs.has(cv)) { canvases.delete(ref); if (cv) refs.delete(cv); continue; }
         list.push(cv);
       }
       // Canvases drawn onto others (caches) first, then the ones on the page.
