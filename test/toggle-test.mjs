@@ -69,6 +69,23 @@ try {
   const k2 = await btn();
   ok('pressed again: on again', k2 !== 'rgb(255, 255, 255)', k2);
   ok('the page itself never saw the key press', String(await ff.eval(`String(window.__pageGot)`)) === '0', String(await ff.eval(`String(window.__pageGot)`)));
+
+  // A site that is already dark is left alone; the first press must darken it anyway.
+  await set({ sites: {} });
+  await sleep(600); // the background ignores a second toggle within 500 ms
+  await ff.goto(`${srv.url}/test/native-dark.html?v=dark-body`);
+  await sleep(2500);
+  const card = () => ff.eval(`getComputedStyle(document.getElementById('card')).backgroundColor`);
+  const d0 = await card();
+  ok('dark site: left alone at first', d0 === 'rgb(255, 255, 255)', d0);
+  await press();
+  await sleep(1500);
+  const d1 = await card();
+  ok('dark site: shortcut darkens it', d1 !== 'rgb(255, 255, 255)', d1);
+  await press();
+  await sleep(1500);
+  const d2 = await card();
+  ok('dark site: pressed again, left alone', d2 === 'rgb(255, 255, 255)', d2);
 } finally {
   await set({ sites: {} }).catch(() => {});
   if (ff.logs.length) console.log(ff.logs.slice(0, 5).join('\n'));

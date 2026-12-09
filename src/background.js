@@ -15,7 +15,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   else if (msg?.type === 'svg-verdict') p = svgVerdict(msg.svg);
   else if (msg?.type === 'img-info') p = imgInfo(msg.url, msg.crop);
   else if (msg?.type === 'css-text') p = cssText(msg.url);
-  else if (msg?.type === 'toggle-site') p = toggleSite(hostOf(sender.tab?.url));
+  else if (msg?.type === 'toggle-site') p = toggleSite(hostOf(sender.tab?.url), sender.tab?.id);
   else return false;
   p.then((v) => sendResponse(v ?? null), () => sendResponse(null));
   return true;
@@ -95,18 +95,25 @@ function svgVerdict(svg) {
 // content script also watches for it and asks for the toggle here. Both may arrive for
 // one key press: the second one is ignored.
 let lastToggle = 0;
-async function toggleSite(host) {
+async function toggleSite(host, tabId) {
   if (!host || Date.now() - lastToggle < 500) return;
   lastToggle = Date.now();
-  const { sites = {}, scope = 'all' } = await api.storage.local.get(['sites', 'scope']);
+  const { sites = {}, scope = 'all', skipDark = true } = await api.storage.local.get(['sites', 'scope', 'skipDark']);
+  // A site that is already dark is left alone by default: the press then has to turn it on.
+  let nativeDark = false;
+  if (tabId != null) {
+    try { nativeDark = !!(await api.tabs.sendMessage(tabId, { type: 'status' }, { frameId: 0 }))?.nativeDark; } catch {}
+  }
   const e = { ...(sites[host] || {}) };
-  const cur = e.mode || 'auto';
-  if (scope === 'listed') {
-    // Only sites on the list are darkened: toggle between on the list and not.
-    if (cur === 'smart' || cur === 'filter') delete e.mode;
-    else e.mode = 'smart';
-  } else if (cur === 'off') delete e.mode;
-  else e.mode = 'off';
+  const cur = e.mode;
+  // Same rules as the popup's On/Off (popup.js turnSite).
+  const on = cur === 'smart' || cur === 'filter' ||
+    (cur !== 'off' && scope !== 'listed' && !(nativeDark && skipDark));
+  if (on) {
+    if (scope === 'listed' && (cur === 'smart' || cur === 'filter')) delete e.mode;
+    else e.mode = 'off';
+  } else if (scope === 'all' && cur === 'off' && !nativeDark) delete e.mode;
+  else e.mode = 'smart';
   if (e.mode || e.theme) sites[host] = e;
   else delete sites[host];
   await api.storage.local.set({ sites });
@@ -115,7 +122,7 @@ async function toggleSite(host) {
 api.commands.onCommand.addListener(async (cmd) => {
   if (cmd !== 'toggle-site') return;
   const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-  toggleSite(hostOf(tab?.url));
+  toggleSite(hostOf(tab?.url), tab?.id);
 });
 
 // Tell content scripts the current shortcut (it can be changed in the browser's settings).
