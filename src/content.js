@@ -592,7 +592,7 @@
       try { r = await api.runtime.sendMessage({ type: 'img-info', url: abs, crop }); } catch { /* ignore */ }
       if (!r) return 'keep';
       if (r.svg) return svgVerdict(r.svg);
-      if (!crop) lums.set(url, r.lum);
+      if (!crop && r.lum !== undefined) lums.set(url, r.lum);
       return r.v;
     }
     const blob = await res.blob();

@@ -79,6 +79,11 @@ try {
   let parsed = null;
   try { parsed = JSON.parse(rep); } catch { /* */ }
   ok('picker saved a report of the clicked spot', parsed && parsed.atPoint?.length > 0, parsed ? parsed.atPoint[0].el : rep.slice(0, 80));
+
+  // Pictures on sites that don't let pages read them are judged by the background page;
+  // SVG files included (Firefox can't make an ImageBitmap from them).
+  const svg = await popEval(`browser.runtime.sendMessage({ type: 'img-info', url: ${JSON.stringify(srv.url + '/icons/icon.svg')} }).then((r) => JSON.stringify(r))`);
+  ok('background judges an SVG picture', !!JSON.parse(svg || 'null')?.v, svg);
 } finally {
   if (ff.logs.length) console.log(ff.logs.join('\n'));
   await ff.close();

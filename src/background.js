@@ -45,8 +45,13 @@ async function imgInfo(url, crop) {
     const res = await fetch(url, { credentials: 'include', cache: 'force-cache' });
     if (!res.ok) return null;
     const blob = await res.blob();
-    // Chrome's worker can't draw SVG: hand the file back for the content script to read.
-    if (/svg/.test(blob.type) && typeof Image !== 'function') return { svg: (await blob.text()).slice(0, 3e6) };
+    // SVG files don't decode to an ImageBitmap: draw them here (Firefox), or hand the file
+    // back for the content script to read its colors (Chrome's worker can't draw SVG).
+    if (/svg/.test(blob.type)) {
+      const svg = (await blob.text()).slice(0, 3e6);
+      const v = await svgVerdict(svg);
+      return v ? { v } : { svg };
+    }
     const full = await createImageBitmap(blob);
     const N = 48;
     const ctx = canvas(N).getContext('2d');
