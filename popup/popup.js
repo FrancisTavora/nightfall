@@ -82,11 +82,14 @@ function buildSliders() {
     const dec = document.createElement('button');
     dec.textContent = '−';
     dec.title = 'Less';
+    dec.setAttribute('aria-label', 'Less: ' + label.textContent);
     const inc = document.createElement('button');
     inc.textContent = '+';
     inc.title = 'More';
+    inc.setAttribute('aria-label', 'More: ' + label.textContent);
     const range = document.createElement('input');
     Object.assign(range, { type: 'range', min, max, step });
+    range.setAttribute('aria-label', label.textContent);
     ctl.append(dec, range, inc);
     box.append(head, ctl);
     const show = () => { out.textContent = range.value + unit; };
@@ -105,6 +108,12 @@ function buildSliders() {
 }
 
 // ---------- render ----------
+// Buttons that show a choice by their .on class: tell screen readers too.
+function mark(b, on) {
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
+}
+
 function render() {
   $('enabled').checked = cfg.enabled;
   $('host').textContent = host || 'This page can’t be changed';
@@ -113,23 +122,23 @@ function render() {
   const on = siteOn();
   for (const b of $$('#sitePill button')) {
     b.disabled = !host;
-    b.classList.toggle('on', (b.dataset.on === '1') === on);
+    mark(b, (b.dataset.on === '1') === on);
   }
 
   // Adjust
   const own = !!entry().theme;
-  $('onlyHere').classList.toggle('on', own);
+  mark($('onlyHere'), own);
   $('onlyHere').disabled = !host;
   $('onlyHint').textContent = own
     ? `These settings are used on ${host} only. Turn off to go back to your normal settings.`
     : 'Changes apply to every site.';
   for (const box of $$('.slider')) box._sync?.();
   const tf = String(themeValue('contrast'));
-  for (const b of $$('#textFix button')) b.classList.toggle('on', b.dataset.v === tf);
+  for (const b of $$('#textFix button')) mark(b, b.dataset.v === tf);
   $('dimImages').checked = !!themeValue('dimImages');
 
   // Site list
-  for (const b of $$('#scope button')) b.classList.toggle('on', b.dataset.scope === cfg.scope);
+  for (const b of $$('#scope button')) mark(b, b.dataset.scope === cfg.scope);
   $('scopeHint').textContent = cfg.scope === 'listed'
     ? 'Only sites set to On are darkened. Open a site and press On at the top to add it.'
     : 'Every site is darkened, except sites set to Off.';
@@ -169,7 +178,7 @@ function render() {
   $('siteEmpty').hidden = names.length > 0;
 
   // More
-  for (const b of $$('#auto button')) b.classList.toggle('on', b.dataset.auto === cfg.auto);
+  for (const b of $$('#auto button')) mark(b, b.dataset.auto === cfg.auto);
   $('times').hidden = cfg.auto !== 'time';
   $('timeFrom').value = cfg.timeFrom;
   $('timeTo').value = cfg.timeTo;
@@ -181,7 +190,7 @@ function render() {
   const how = entry().mode === 'filter' ? 'filter' : 'smart';
   for (const b of $$('#how button')) {
     b.disabled = !host;
-    b.classList.toggle('on', b.dataset.how === how);
+    mark(b, b.dataset.how === how);
   }
   $('skipDark').checked = cfg.skipDark;
 }
@@ -210,7 +219,10 @@ async function refreshStatus() {
 }
 
 function showTab(name) {
-  for (const b of $$('.tabs button')) b.classList.toggle('on', b.dataset.tab === name);
+  for (const b of $$('.tabs button')) {
+    b.classList.toggle('on', b.dataset.tab === name);
+    b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  }
   for (const s of $$('.tab')) s.hidden = s.id !== 'tab-' + name;
   try { localStorage.setItem('tab', name); } catch { /* ignore */ }
 }

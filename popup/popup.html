@@ -9,7 +9,7 @@
     <img src="../icons/icon.svg" alt="" width="22" height="22">
     <h1>Nightfall</h1>
     <label class="switch" title="Turn Nightfall on or off everywhere">
-      <input type="checkbox" id="enabled"><span></span>
+      <input type="checkbox" id="enabled" aria-label="Nightfall on everywhere"><span></span>
     </label>
   </header>
 
@@ -21,17 +21,17 @@
         <button data-on="0">Off</button>
       </div>
     </div>
-    <p class="status" id="status"></p>
+    <p class="status" id="status" aria-live="polite"></p>
   </section>
 
   <nav class="tabs" role="tablist">
-    <button data-tab="adjust" class="on">Adjust</button>
-    <button data-tab="sites">Site list</button>
-    <button data-tab="more">More</button>
+    <button role="tab" data-tab="adjust" class="on">Adjust</button>
+    <button role="tab" data-tab="sites">Site list</button>
+    <button role="tab" data-tab="more">More</button>
   </nav>
 
   <!-- Adjust -->
-  <section class="tab" id="tab-adjust">
+  <section class="tab" id="tab-adjust" role="tabpanel">
     <button class="wide" id="onlyHere" title="Keep these adjustments for this site only">
       Only for <span id="onlyHost">this site</span>
     </button>
@@ -68,7 +68,7 @@
   </section>
 
   <!-- Site list -->
-  <section class="tab" id="tab-sites" hidden>
+  <section class="tab" id="tab-sites" role="tabpanel" hidden>
     <div class="field">
       <label>Darken</label>
       <div class="seg seg2" id="scope">
@@ -82,7 +82,7 @@
   </section>
 
   <!-- More -->
-  <section class="tab" id="tab-more" hidden>
+  <section class="tab" id="tab-more" role="tabpanel" hidden>
     <div class="field">
       <label>Turn on automatically</label>
       <div class="seg seg3" id="auto">
@@ -91,7 +91,7 @@
         <button data-auto="time">Schedule</button>
       </div>
       <div class="times" id="times" hidden>
-        from <input type="time" id="timeFrom"> to <input type="time" id="timeTo">
+        from <input type="time" id="timeFrom" aria-label="From"> to <input type="time" id="timeTo" aria-label="To">
       </div>
       <p class="hint" id="autoHint"></p>
     </div>
