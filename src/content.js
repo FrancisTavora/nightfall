@@ -1585,7 +1585,9 @@
     observer = new MutationObserver(onMutations);
     observer.observe(DOC, observeOpts);
     listeners = new AbortController();
-    const opt = { capture: true, passive: true, signal: listeners.signal };
+    // onReady() below may already turn the page off (dark site), which drops `listeners`.
+    const { signal } = listeners;
+    const opt = { capture: true, passive: true, signal };
     for (const ev of ['pointerover', 'pointerout']) DOC.addEventListener(ev, onHover, opt);
     for (const ev of ['focusin', 'focusout', 'mousedown', 'mouseup', 'change']) {
       DOC.addEventListener(ev, onInteract, opt);
@@ -1635,14 +1637,14 @@
       }
       maybeNativeDark();
     };
-    if (DOC.readyState === 'loading') DOC.addEventListener('DOMContentLoaded', onReady, { once: true, signal: listeners.signal });
+    if (DOC.readyState === 'loading') DOC.addEventListener('DOMContentLoaded', onReady, { once: true, signal });
     else onReady();
     window.addEventListener('load', () => setTimeout(() => {
       if (mode !== 'smart') return;
       scanShadowRoots();
       scanCss();
       maybeNativeDark();
-    }, 500), { once: true, signal: listeners.signal });
+    }, 500), { once: true, signal });
   }
 
   function maybeNativeDark() {
