@@ -29,6 +29,8 @@ built to fix what Dark Reader gets wrong:
 
 ## Install in Firefox
 
+Needs Firefox 140 or newer (Firefox for Android 142).
+
 Temporary (removed when Firefox restarts):
 
 1. Open `about:debugging#/runtime/this-firefox`
@@ -182,5 +184,5 @@ Settings apply instantly, without colors fading through.
   `node test/profile.mjs [load|storm|scroll|hover]` shows where the time goes (Chromium).
 - `node test/contrast-audit.mjs [page]`: text below the contrast target or left on a light
   background, after the page has been busy.
-- `npx web-ext lint --ignore-files 'test/**'`
-- `npx web-ext build --ignore-files 'test/**'`
+- `npx web-ext lint --ignore-files 'test/**' 'dist/**' 'release.sh' 'build-chrome.sh' --warnings-as-errors`
+- `npx web-ext build --ignore-files 'test/**' 'dist/**' 'release.sh' 'build-chrome.sh'`

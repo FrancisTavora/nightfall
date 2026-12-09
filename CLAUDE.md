@@ -27,7 +27,7 @@ node test/profile.mjs storm                   # Chromium CPU profile of one benc
 node test/firefox-run.mjs <url> out.png       # screenshot a page with the extension (--off to compare)
 ./build-chrome.sh                             # dist/chrome/ + dist/nightfall-chrome-<version>.zip (needs rsvg-convert, zip)
 node test/chrome-smoke.mjs                    # Chromium checks, after build-chrome.sh
-npx web-ext lint --ignore-files 'test/**'
+npx web-ext lint --ignore-files 'test/**' 'dist/**' 'release.sh' 'build-chrome.sh' --warnings-as-errors
 ./release.sh                                  # bumps version, lints, signs an unlisted .xpi via AMO
 ```
 
