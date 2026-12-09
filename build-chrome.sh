@@ -11,6 +11,7 @@ cd "$(dirname "$0")"
 out=dist/chrome
 rm -rf "$out"
 mkdir -p "$out/icons"
+cp icons/icon.svg "$out/icons/"   # the popup header shows it
 cp -r src popup "$out/"
 rm -f "$out"/src/zz-*.js "$out"/src/.Rhistory
 

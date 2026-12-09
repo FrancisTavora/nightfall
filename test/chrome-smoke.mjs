@@ -33,6 +33,8 @@ try {
 
   const popupText = await pop(`document.body.innerText.slice(0, 200)`);
   ok('popup page renders', /Nightfall/i.test(popupText), JSON.stringify(popupText.slice(0, 60)));
+  const logo = await pop(`new Promise((r) => { const i = document.querySelector('header img'); i.complete ? r(i.naturalWidth) : (i.onload = i.onerror = () => r(i.naturalWidth)); })`);
+  ok('popup logo loads', logo > 0, String(logo));
   const errs = cr.logs.filter((l) => !/CORS|Failed to load resource|ERR_FAILED/.test(l));
   ok('no script errors', errs.length === 0, errs.join(' | ').slice(0, 300));
 } finally {
