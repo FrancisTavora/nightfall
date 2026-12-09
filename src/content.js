@@ -1763,7 +1763,9 @@
     freezeTransitions();
     setupPalette();
     baseCss = baseRules();
-    rules = []; tokens = new Map(); nextId = 1; ruleOf = new Map();
+    // Token ids keep counting up: elements not yet redone (run() may wait for the page's
+    // CSS) still carry old ids, which must not name a new rule.
+    rules = []; tokens = new Map(); ruleOf = new Map();
     INFO = new WeakMap(); svgBg = new WeakMap();
     for (const root of tokSheets.keys()) if (root !== DOC) rootRules.set(root, new Set());
     // The color rules were added through the CSSOM, so clearing textContent (already '')
