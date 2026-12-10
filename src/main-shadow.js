@@ -26,11 +26,13 @@
     rulesBuf = []; rescan = false;
     document.dispatchEvent(new CustomEvent('nightfall-css', { detail }));
   };
+  // A big burst (CSS-in-JS first render) goes out in batches of 2000 rules: a rescan
+  // would not find rules added to sheets that were already read.
   const report = (rule) => {
     if (rule === null) rescan = true;
-    else if (rulesBuf.length < 2000) rulesBuf.push(rule);
-    else rescan = true;
-    if (!timer) timer = setTimeout(flush, 30);
+    else rulesBuf.push(rule);
+    if (rulesBuf.length >= 2000) { clearTimeout(timer); flush(); }
+    else if (!timer) timer = setTimeout(flush, 30);
   };
   const ins = CSSStyleSheet.prototype.insertRule;
   if (typeof ins === 'function') {
